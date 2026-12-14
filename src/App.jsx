@@ -1,85 +1,100 @@
 // =====================================================================
-// Raiz da aplicação — providers + rotas + autenticação
+// Raiz da aplicação — providers + rotas limpas (BrowserRouter) + Auth
+// "/"         -> Site Institucional (isolado, sem layout/sidebar admin)
+// "/app/*"    -> Painel de Gestão protegido (Layout + módulos admin)
+// "/aluno/*"  -> Portal do Aluno (isolado, layout mobile-first)
 // =====================================================================
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Suspense, lazy } from 'react'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Loader2 } from 'lucide-react'
 import { AppProvider } from './context/AppContext'
 import { ToastProvider } from './components/Toast'
 import { useAuth } from './hooks/useAuth'
-import { Spinner } from './components/ui'
-import LoginPage from './pages/LoginPage'
-import Layout from './components/Layout'
-import Dashboard from './pages/Dashboard'
-import Alunos from './pages/Alunos'
-import Financeiro from './pages/Financeiro'
-import Treinos from './pages/Treinos'
-import Checkins from './pages/Checkins'
-import Configuracoes from './pages/Configuracoes'
-import PortalAluno from './pages/PortalAluno'
-import Crm from './pages/Crm'
-import CrmAgenda from './pages/CrmAgenda'
 import SiteInstitucional from './pages/SiteInstitucional'
 
-// Wrapper que protege rotas do painel — redireciona para login se não autenticado
-function RotaProtegida({ autenticado, children }) {
-  if (!autenticado) return <Navigate to="/login" replace />
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const Layout = lazy(() => import('./components/Layout'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Alunos = lazy(() => import('./pages/Alunos'))
+const Financeiro = lazy(() => import('./pages/Financeiro'))
+const Treinos = lazy(() => import('./pages/Treinos'))
+const Checkins = lazy(() => import('./pages/Checkins'))
+const Configuracoes = lazy(() => import('./pages/Configuracoes'))
+const Crm = lazy(() => import('./pages/Crm'))
+const CrmAgenda = lazy(() => import('./pages/CrmAgenda'))
+const PortalAluno = lazy(() => import('./pages/PortalAluno'))
+
+function CarregandoRota() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-zinc-950 text-primary-500">
+      <Loader2 className="h-6 w-6 animate-spin" />
+    </div>
+  )
+}
+
+// Wrapper que protege rotas do painel — redireciona para login do painel se não autenticado
+function RotaProtegida({ autenticado, carregando, children }) {
+  if (carregando) return <CarregandoRota />
+  if (!autenticado) return <Navigate to="/app/login" replace />
   return children
 }
 
 export default function App() {
   const auth = useAuth()
 
-  // Carregando sessão
-  if (auth.carregando) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-zinc-100 dark:bg-zinc-950">
-        <Spinner />
-      </div>
-    )
-  }
-
   return (
     <AppProvider>
       <ToastProvider>
-        <HashRouter>
-          <Routes>
-            {/* Rota de login do gestor */}
-            <Route
-              path="/login"
-              element={
-                auth.autenticado
-                  ? <Navigate to="/" replace />
-                  : <LoginPage auth={auth} />
-              }
-            />
+        <BrowserRouter>
+          <Suspense fallback={<CarregandoRota />}>
+            <Routes>
+              {/* Rota pública raiz — Site Institucional em tela cheia, sem sidebar/layout admin */}
+              <Route path="/" element={<SiteInstitucional />} />
 
-            {/* Rota pública — Portal do Aluno (independente do painel) */}
-            <Route path="/aluno" element={<PortalAluno />} />
+              {/* Rota pública — Portal do Aluno isolado (mobile-first) */}
+              <Route path="/aluno/*" element={<PortalAluno />} />
 
-            {/* Rota pública — Site Institucional */}
-            <Route path="/site-publico" element={<SiteInstitucional />} />
+              {/* Login do gestor */}
+              <Route
+                path="/app/login"
+                element={
+                  auth.carregando ? (
+                    <CarregandoRota />
+                  ) : auth.autenticado ? (
+                    <Navigate to="/app" replace />
+                  ) : (
+                    <LoginPage auth={auth} />
+                  )
+                }
+              />
+              <Route path="/login" element={<Navigate to="/app/login" replace />} />
 
-            {/* Painel do Gestor — rotas protegidas */}
-            <Route
-              element={
-                <RotaProtegida autenticado={auth.autenticado}>
-                  <Layout auth={auth} />
-                </RotaProtegida>
-              }
-            >
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/alunos" element={<Alunos />} />
-              <Route path="/financeiro" element={<Financeiro />} />
-              <Route path="/treinos" element={<Treinos />} />
-              <Route path="/checkins" element={<Checkins />} />
-              <Route path="/crm" element={<Navigate to="/crm/leads" replace />} />
-              <Route path="/crm/leads" element={<Crm />} />
-              <Route path="/crm/agenda" element={<CrmAgenda />} />
-              <Route path="/site" element={<SiteInstitucional />} />
-              <Route path="/configuracoes" element={<Configuracoes />} />
+              {/* Painel de Gestão protegido (/app/*) */}
+              <Route
+                path="/app"
+                element={
+                  <RotaProtegida autenticado={auth.autenticado} carregando={auth.carregando}>
+                    <Layout auth={auth} />
+                  </RotaProtegida>
+                }
+              >
+                <Route index element={<Dashboard />} />
+                <Route path="alunos" element={<Alunos />} />
+                <Route path="financeiro" element={<Financeiro />} />
+                <Route path="treinos" element={<Treinos />} />
+                <Route path="checkins" element={<Checkins />} />
+                <Route path="crm" element={<Navigate to="/app/crm/leads" replace />} />
+                <Route path="crm/leads" element={<Crm />} />
+                <Route path="crm/agenda" element={<CrmAgenda />} />
+                <Route path="configuracoes" element={<Configuracoes />} />
+                <Route path="*" element={<Navigate to="/app" replace />} />
+              </Route>
+
+              {/* Fallback global */}
               <Route path="*" element={<Navigate to="/" replace />} />
-            </Route>
-          </Routes>
-        </HashRouter>
+            </Routes>
+          </Suspense>
+        </BrowserRouter>
       </ToastProvider>
     </AppProvider>
   )

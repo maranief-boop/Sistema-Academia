@@ -10,7 +10,8 @@ import {
   MessageCircle,
   Trash2,
   CalendarDays,
-  ClipboardList
+  ClipboardList,
+  Clock
 } from 'lucide-react'
 import { useLeads } from '../hooks/useLeads'
 import { useToast } from '../components/Toast'
@@ -79,7 +80,28 @@ export default function CrmAgenda() {
     setAno(novaData.getFullYear())
   }
 
-  const agendamentosDia = porData[diaSelecionado] || []
+  const agendamentosDia = useMemo(() => {
+    const lista = porData[diaSelecionado] || []
+    return [...lista].sort((a, b) => {
+      const ha = a?.horario_preferido || '99:99'
+      const hb = b?.horario_preferido || '99:99'
+      return ha.localeCompare(hb)
+    })
+  }, [porData, diaSelecionado])
+
+  const horariosOcupados = useMemo(() => {
+    const contagem = {}
+    agendamentosDia.forEach((l) => {
+      const chave = l?.horario_preferido?.trim() || 'Sem horário'
+      contagem[chave] = (contagem[chave] || 0) + 1
+    })
+    return Object.entries(contagem).sort(([a], [b]) => {
+      if (a === 'Sem horário') return 1
+      if (b === 'Sem horário') return -1
+      return a.localeCompare(b)
+    })
+  }, [agendamentosDia])
+
   const diaFormatado = new Date(`${diaSelecionado}T12:00:00`).toLocaleDateString(
     'pt-BR',
     { day: '2-digit', month: 'long', year: 'numeric' }
@@ -105,7 +127,7 @@ export default function CrmAgenda() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link to="/crm/leads">
+          <Link to="/app/crm/leads">
             <Button variante="secundario" tamanho="sm">
               <ClipboardList className="h-4 w-4" /> Voltar ao Kanban
             </Button>
@@ -162,12 +184,19 @@ export default function CrmAgenda() {
                   <button
                     key={i}
                     onClick={() => setDiaSelecionado(c.str)}
+                    title={
+                      c.qtd > 0
+                        ? `${c.qtd} agendamento(s) em ${c.str.split('-').reverse().join('/')}`
+                        : undefined
+                    }
                     className={`relative flex min-h-14 flex-col items-center justify-center rounded-xl text-sm font-semibold transition ${
                       c.str === diaSelecionado
                         ? 'bg-primary-600 text-white shadow'
-                        : c.str === hojeStr
-                          ? 'bg-primary-500/10 text-primary-600 dark:text-primary-400'
-                          : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
+                        : c.qtd > 0
+                          ? 'bg-orange-500/10 text-zinc-900 ring-1 ring-orange-500/30 hover:bg-orange-500/20 dark:text-zinc-100'
+                          : c.str === hojeStr
+                            ? 'bg-primary-500/10 text-primary-600 dark:text-primary-400'
+                            : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'
                     }`}
                   >
                     {c.dia}
@@ -206,7 +235,31 @@ export default function CrmAgenda() {
                 descricao="Selecione outro dia no calendário acima."
               />
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-4">
+                {/* Horários ocupados do dia selecionado */}
+                <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-3">
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-orange-600 dark:text-orange-400">
+                    <Clock className="h-3.5 w-3.5" />
+                    Horários ocupados neste dia
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {horariosOcupados.map(([hora, qtd]) => (
+                      <span
+                        key={hora}
+                        className="inline-flex items-center gap-1 rounded-lg bg-orange-500/15 px-2.5 py-1 text-xs font-bold text-orange-700 dark:text-orange-300"
+                      >
+                        {hora}
+                        {qtd > 1 && (
+                          <span className="rounded-full bg-orange-500 px-1.5 text-[10px] text-white">
+                            {qtd}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
                 {agendamentosDia.map((lead) => {
                   const st = STAGES[lead?.stage] || STAGES.novo
                   const wa = linkWhatsApp(
@@ -259,6 +312,7 @@ export default function CrmAgenda() {
                     </div>
                   )
                 })}
+                </div>
               </div>
             )}
           </Card>

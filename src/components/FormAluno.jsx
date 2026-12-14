@@ -2,9 +2,9 @@
 // Formulário de cadastro/edição de aluno (usado em Alunos e Financeiro)
 // =====================================================================
 import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
 import { Button, Input, Label, Select } from './ui'
 import { paraInputDate } from '../utils/format'
-import { Eye, EyeOff } from 'lucide-react'
 
 const ALUNO_VAZIO = {
   nome: '',
@@ -22,9 +22,9 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
       ? {
           ...ALUNO_VAZIO,
           ...inicial,
+          pin: inicial.pin || '',
           plano_valor: inicial.plano_valor != null ? String(inicial.plano_valor) : '',
-          data_vencimento: paraInputDate(inicial.data_vencimento),
-          pin: inicial.pin || ''
+          data_vencimento: paraInputDate(inicial.data_vencimento)
         }
       : ALUNO_VAZIO
   )
@@ -36,10 +36,10 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
   const validar = () => {
     const e = {}
     if (!form.nome.trim()) e.nome = 'Informe o nome do aluno'
+    if (form.pin.trim() && !/^\d{4,6}$/.test(form.pin.trim()))
+      e.pin = 'O PIN deve ter de 4 a 6 dígitos numéricos'
     if (form.plano_valor === '' || Number(form.plano_valor) < 0)
       e.plano_valor = 'Valor inválido'
-    if (form.pin && form.pin.length < 4)
-      e.pin = 'O PIN deve ter pelo menos 4 dígitos'
     setErros(e)
     return Object.keys(e).length === 0
   }
@@ -97,33 +97,6 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
         </div>
       </div>
 
-      <div>
-        <Label>PIN de Acesso (Portal do Aluno)</Label>
-        <div className="relative">
-          <Input
-            type={mostrarPin ? 'text' : 'password'}
-            value={form.pin}
-            onChange={(e) => set('pin', e.target.value.replace(/\D/g, '').slice(0, 8))}
-            placeholder="Mínimo 4 dígitos (opcional)"
-            inputMode="numeric"
-            maxLength={8}
-            className="pr-9"
-          />
-          <button
-            type="button"
-            onClick={() => setMostrarPin(!mostrarPin)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 transition hover:text-zinc-600 dark:hover:text-zinc-300"
-            tabIndex={-1}
-          >
-            {mostrarPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-          </button>
-        </div>
-        <p className="mt-1 text-xs text-zinc-400">
-          O aluno usará este PIN para acessar o Portal. Se deixar em branco, o acesso será direto.
-        </p>
-        {campoErro('pin')}
-      </div>
-
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <Label>Valor da mensalidade (R$)</Label>
@@ -136,6 +109,32 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
             placeholder="0,00"
           />
           {campoErro('plano_valor')}
+        </div>
+        <div>
+          <Label>PIN do Portal do Aluno (4 a 6 dígitos)</Label>
+          <div className="relative">
+            <Input
+              type={mostrarPin ? 'text' : 'password'}
+              value={form.pin}
+              onChange={(e) => set('pin', e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Opcional (padrão: 4 primeiros do CPF)"
+              inputMode="numeric"
+              maxLength={6}
+              className="pr-9"
+            />
+            <button
+              type="button"
+              onClick={() => setMostrarPin(!mostrarPin)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 transition hover:text-zinc-600 dark:hover:text-zinc-300"
+              tabIndex={-1}
+            >
+              {mostrarPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+          {campoErro('pin')}
+          <p className="mt-1 text-[11px] text-zinc-400">
+            Se vazio, o aluno entra com os 4 primeiros dígitos do CPF.
+          </p>
         </div>
       </div>
 

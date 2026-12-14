@@ -2,7 +2,7 @@
 // Layout responsivo: sidebar no desktop, bottom-nav no mobile
 // Inclui marca (white-label), alternância de tema e navegação
 // =====================================================================
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard,
@@ -18,35 +18,35 @@ import {
   User,
   Filter,
   Globe,
-  LogOut
+  LogOut,
+  ExternalLink
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 
 const ITENS_SIDEBAR = [
-  { to: '/', label: 'Início', icone: LayoutDashboard },
-  { to: '/alunos', label: 'Alunos', icone: Users },
-  { to: '/financeiro', label: 'Financeiro', icone: Wallet },
-  { to: '/treinos', label: 'Treinos', icone: Dumbbell },
-  { to: '/checkins', label: 'Check-in', icone: CalendarCheck },
+  { to: '/app', label: 'Início', icone: LayoutDashboard },
+  { to: '/app/alunos', label: 'Alunos', icone: Users },
+  { to: '/app/financeiro', label: 'Financeiro', icone: Wallet },
+  { to: '/app/treinos', label: 'Treinos', icone: Dumbbell },
+  { to: '/app/checkins', label: 'Check-in', icone: CalendarCheck },
   {
-    to: '/crm',
+    to: '/app/crm',
     label: 'CRM',
     icone: Filter,
     filhos: [
-      { to: '/crm/leads', label: 'Leads (Kanban)' },
-      { to: '/crm/agenda', label: 'Agenda' }
+      { to: '/app/crm/leads', label: 'Leads (Kanban)' },
+      { to: '/app/crm/agenda', label: 'Agenda' }
     ]
-  },
-  { to: '/site', label: 'Site Institucional', icone: Globe }
+  }
 ]
 
 const ITENS_BOTTOMNAV = [
-  { to: '/', label: 'Início', icone: LayoutDashboard },
-  { to: '/alunos', label: 'Alunos', icone: Users },
-  { to: '/financeiro', label: 'Financeiro', icone: Wallet },
-  { to: '/treinos', label: 'Treinos', icone: Dumbbell },
-  { to: '/checkins', label: 'Check-in', icone: CalendarCheck },
-  { to: '/crm', label: 'CRM', icone: Filter }
+  { to: '/app', label: 'Início', icone: LayoutDashboard },
+  { to: '/app/alunos', label: 'Alunos', icone: Users },
+  { to: '/app/financeiro', label: 'Financeiro', icone: Wallet },
+  { to: '/app/treinos', label: 'Treinos', icone: Dumbbell },
+  { to: '/app/checkins', label: 'Check-in', icone: CalendarCheck },
+  { to: '/app/crm', label: 'CRM', icone: Filter }
 ]
 
 const TEMAS = {
@@ -77,24 +77,31 @@ function Logo({ tamanho = 'h-9 w-9' }) {
 
 export default function Layout({ auth }) {
   const { config, carregando, tema, setTema } = useApp()
-  const [tituloPagina, setTituloPagina] = useState('Início')
   const localizacao = useLocation()
 
   useEffect(() => {
+    const path = localizacao.pathname
     const atual = ITENS_SIDEBAR.find((i) =>
-      i.to === '/' ? localizacao.pathname === '/' : localizacao.pathname.startsWith(i.to)
+      i.to === '/app' ? path === '/app' || path === '/app/' : path.startsWith(i.to)
     )
-    if (localizacao.pathname.startsWith('/site')) {
-      setTituloPagina('Site Institucional')
-    } else if (localizacao.pathname.startsWith('/crm/agenda')) {
-      setTituloPagina('Agenda')
-    } else if (localizacao.pathname.startsWith('/crm')) {
-      setTituloPagina('CRM · Leads')
-    } else {
-      setTituloPagina(atual?.label || 'Início')
+    let titulo = atual?.label || 'Início'
+    if (path.startsWith('/app/configuracoes')) {
+      titulo = 'Configurações'
+    } else if (path.startsWith('/app/crm/agenda')) {
+      titulo = 'Agenda'
+    } else if (path.startsWith('/app/crm')) {
+      titulo = 'CRM · Leads'
     }
-    document.title = `${tituloPagina} · ${config.nome_academia}`
-  }, [localizacao, config.nome_academia, tituloPagina])
+    document.title = `${titulo} · ${config.nome_academia}`
+
+    let metaRobots = document.head.querySelector('meta[name="robots"]')
+    if (!metaRobots) {
+      metaRobots = document.createElement('meta')
+      metaRobots.setAttribute('name', 'robots')
+      document.head.appendChild(metaRobots)
+    }
+    metaRobots.setAttribute('content', 'noindex, nofollow')
+  }, [localizacao.pathname, config.nome_academia])
 
   // Tela inicial enquanto a configuração carrega
   if (carregando) {
@@ -132,7 +139,7 @@ export default function Layout({ auth }) {
             <div key={to} className="space-y-1">
               <NavLink
                 to={to}
-                end={to === '/'}
+                end={to === '/app'}
                 className={({ isActive }) =>
                   `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                     isActive
@@ -166,13 +173,26 @@ export default function Layout({ auth }) {
               )}
             </div>
           ))}
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            title="Abrir o Site Institucional em nova aba"
+          >
+            <span className="flex items-center gap-3">
+              <Globe className="h-5 w-5" />
+              Site Institucional
+            </span>
+            <ExternalLink className="h-3.5 w-3.5 opacity-60" />
+          </a>
         </nav>
 
         <div className="space-y-1 border-t border-zinc-200 p-3 dark:border-zinc-800">
             <a
-              href="#/aluno"
+              href="/aluno"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
               title="Abrir o Portal do Aluno em nova aba"
             >
@@ -188,7 +208,7 @@ export default function Layout({ auth }) {
               Tema: {TemaAtual.label}
             </button>
           <NavLink
-            to="/configuracoes"
+            to="/app/configuracoes"
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
                 isActive
@@ -226,21 +246,23 @@ export default function Layout({ auth }) {
             </div>
             <div className="flex items-center gap-1">
               <a
-                href="#/aluno"
+                href="/aluno"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 title="Portal do Aluno"
               >
                 <User className="h-5 w-5" />
               </a>
-              <NavLink
-                to="/site"
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 title="Site Institucional"
               >
                 <Globe className="h-5 w-5" />
-              </NavLink>
+              </a>
               <button
                 onClick={ciclarTema}
                 className="rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
@@ -249,7 +271,7 @@ export default function Layout({ auth }) {
                 <TemaIcone className="h-5 w-5" />
               </button>
               <NavLink
-                to="/configuracoes"
+                to="/app/configuracoes"
                 className="rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 title="Configurações"
               >
@@ -280,7 +302,7 @@ export default function Layout({ auth }) {
             <NavLink
               key={to}
               to={to}
-              end={to === '/'}
+              end={to === '/app'}
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold transition ${
                   isActive

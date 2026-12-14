@@ -3,7 +3,7 @@
 // O formulário de captura de leads agora grava no SUPABASE (tabela
 // "leads") — mesma instância do sistema — em vez do Firestore.
 // =====================================================================
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Dumbbell,
   Flame,
@@ -32,7 +32,7 @@ import {
 import { useLeads } from '../hooks/useLeads'
 import { useToast } from '../components/Toast'
 import { useApp } from '../context/AppContext'
-import { abrirWhatsApp } from '../utils/whatsapp'
+import { abrirWhatsApp, linkWhatsApp } from '../utils/whatsapp'
 import { dataParaInput } from '../utils/format'
 import fundoAcademia from '../assets/fundo.png'
 import logoAcademia from '../assets/logo.png'
@@ -66,8 +66,118 @@ export default function SiteInstitucional() {
   const { config } = useApp()
   const nomeAcademia = config.nome_academia || 'Academia Corpo e Ação'
 
+  useEffect(() => {
+    const origem = window.location.origin
+    const urlSite = `${origem}/`
+    const imagemOg = `${origem}/fundo.png`
+    const titulo = `${nomeAcademia} | Academia em Mirandópolis-SP — Musculação, HIIT e Aulas Coletivas`
+    const descricao = `Transforme seu corpo e sua saúde na ${nomeAcademia}, academia em Mirandópolis-SP. Musculação e hipertrofia, treinamento HIIT, Jump, Spinning e aulas coletivas em ambiente climatizado. Agende sua aula experimental.`
+
+    document.title = titulo
+
+    const definirMeta = (attr, chave, conteudo) => {
+      let el = document.head.querySelector(`meta[${attr}="${chave}"]`)
+      if (!el) {
+        el = document.createElement('meta')
+        el.setAttribute(attr, chave)
+        document.head.appendChild(el)
+      }
+      el.setAttribute('content', conteudo)
+    }
+
+    definirMeta('name', 'robots', 'index, follow')
+    definirMeta('name', 'description', descricao)
+    definirMeta('property', 'og:type', 'website')
+    definirMeta('property', 'og:locale', 'pt_BR')
+    definirMeta('property', 'og:site_name', nomeAcademia)
+    definirMeta('property', 'og:title', titulo)
+    definirMeta('property', 'og:description', descricao)
+    definirMeta('property', 'og:url', urlSite)
+    definirMeta('property', 'og:image', imagemOg)
+    definirMeta('name', 'twitter:card', 'summary_large_image')
+    definirMeta('name', 'twitter:title', `${nomeAcademia} | Academia em Mirandópolis-SP`)
+    definirMeta('name', 'twitter:description', descricao)
+    definirMeta('name', 'twitter:image', imagemOg)
+
+    let canonical = document.head.querySelector('link[rel="canonical"]')
+    if (!canonical) {
+      canonical = document.createElement('link')
+      canonical.setAttribute('rel', 'canonical')
+      document.head.appendChild(canonical)
+    }
+    canonical.setAttribute('href', urlSite)
+
+    let ldScript = document.getElementById('schema-exercise-gym')
+    if (!ldScript) {
+      ldScript = document.createElement('script')
+      ldScript.id = 'schema-exercise-gym'
+      ldScript.type = 'application/ld+json'
+      document.head.appendChild(ldScript)
+    }
+    ldScript.textContent = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ExerciseGym',
+      name: nomeAcademia,
+      description:
+        'Academia em Mirandópolis-SP com musculação e hipertrofia, treinamento HIIT e aulas coletivas (Jump, Spinning, Ginástica Localizada e Alongamento), equipamentos modernos e ambiente climatizado.',
+      url: urlSite,
+      image: imagemOg,
+      telephone: '+55 18 98109-3334',
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: 'R. Rui Barbosa, 603 - Centro',
+        addressLocality: 'Mirandópolis',
+        addressRegion: 'SP',
+        postalCode: '16800-000',
+        addressCountry: 'BR'
+      },
+      openingHours: ['Mo-Fr 07:00-20:00'],
+      openingHoursSpecification: [
+        {
+          '@type': 'OpeningHoursSpecification',
+          dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+          opens: '07:00',
+          closes: '20:00'
+        }
+      ],
+      hasOfferCatalog: {
+        '@type': 'OfferCatalog',
+        name: 'Modalidades',
+        itemListElement: [
+          {
+            '@type': 'Offer',
+            itemOffered: {
+              '@type': 'Service',
+              name: 'Musculação e Hipertrofia',
+              description:
+                'Anilhas olímpicas, máquinas articuladas e treino personalizado com acompanhamento profissional.'
+            }
+          },
+          {
+            '@type': 'Offer',
+            itemOffered: {
+              '@type': 'Service',
+              name: 'Treinamento HIIT',
+              description:
+                'Treinos intervalados de alta intensidade de 30 minutos para queima calórica acelerada.'
+            }
+          },
+          {
+            '@type': 'Offer',
+            itemOffered: {
+              '@type': 'Service',
+              name: 'Aulas Coletivas',
+              description: 'Jump, Spinning, Ginástica Localizada e Alongamento.'
+            }
+          }
+        ]
+      }
+    })
+  }, [nomeAcademia])
+
   const [menuAberto, setMenuAberto] = useState(false)
   const [modalLead, setModalLead] = useState(false)
+  const [confirmacaoLead, setConfirmacaoLead] = useState(null)
   const [salvando, setSalvando] = useState(false)
   const [nome, setNome] = useState('')
   const [telefone, setTelefone] = useState('')
@@ -83,17 +193,27 @@ export default function SiteInstitucional() {
 
   const abrirLead = () => {
     setMenuAberto(false)
+    setConfirmacaoLead(null)
     setModalLead(true)
+  }
+
+  const fecharModalLead = () => {
+    if (salvando) return
+    setModalLead(false)
+    setConfirmacaoLead(null)
   }
 
   const enviarLead = async (evento) => {
     evento.preventDefault()
-    if (!nome.trim()) return toast('Informe seu nome', 'aviso')
-    if (!telefone.trim()) return toast('Informe seu WhatsApp', 'aviso')
+    const nomeLimpo = nome.trim()
+    const telefoneLimpo = telefone.trim()
+    if (!nomeLimpo) return toast('Informe seu nome', 'aviso')
+    if (!telefoneLimpo) return toast('Informe seu WhatsApp', 'aviso')
+
     setSalvando(true)
     const r = await criar({
-      nome,
-      telefone,
+      nome: nomeLimpo,
+      telefone: telefoneLimpo,
       origem: 'Site Institucional',
       stage: data ? 'agendamento' : 'novo',
       data_preferida: data || null,
@@ -101,16 +221,27 @@ export default function SiteInstitucional() {
     })
     setSalvando(false)
     if (r.erro) return toast(`Erro ao salvar lead: ${r.erro}`, 'erro')
-    toast(data ? 'Aula experimental agendada!' : 'Recebemos seus dados!')
-    setModalLead(false)
+
+    const mensagem = `Olá! Vim pelo site do ${nomeAcademia} e quero agendar minha aula experimental${
+      data ? ` para ${data.split('-').reverse().join('/')}${horario ? ` às ${horario}` : ''}` : ''
+    }. 💪`
+    const linkWa = linkWhatsApp(telefoneLimpo, mensagem)
+
+    // Exibe confirmação dentro do modal antes de tentar abrir o WhatsApp,
+    // garantindo feedback mesmo que o envio externo não seja concluído.
+    setConfirmacaoLead({
+      nome: nomeLimpo,
+      data,
+      horario,
+      linkWa
+    })
     setNome('')
     setTelefone('')
     setData('')
     setHorario('')
-    abrirWhatsApp(
-      telefone,
-      `Olá! Vim pelo site do ${nomeAcademia} e quero agendar minha aula experimental${data ? ` para ${data.split('-').reverse().join('/')}${horario ? ` às ${horario}` : ''}` : ''}. 💪`
-    )
+    toast(data ? 'Aula experimental agendada!' : 'Recebemos seus dados!')
+
+    abrirWhatsApp(telefoneLimpo, mensagem)
   }
 
   const calcularImc = () => {
@@ -632,7 +763,7 @@ export default function SiteInstitucional() {
       {modalLead && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => !salvando && setModalLead(false)}
+          onClick={fecharModalLead}
         >
           <div
             className="w-full max-w-md overflow-hidden rounded-2xl border border-gray-800 bg-[#111]"
@@ -641,10 +772,10 @@ export default function SiteInstitucional() {
             <div className="flex items-center justify-between border-b border-gray-800 px-6 py-4">
               <h3 className="text-lg font-bold text-white">
                 <CalendarDays className="mr-2 inline h-5 w-5 text-emerald-400" />
-                Agende sua Aula Experimental
+                {confirmacaoLead ? 'Agendamento Registrado' : 'Agende sua Aula Experimental'}
               </h3>
               <button
-                onClick={() => setModalLead(false)}
+                onClick={fecharModalLead}
                 disabled={salvando}
                 className="text-gray-500 transition hover:text-white"
                 aria-label="Fechar"
@@ -653,78 +784,131 @@ export default function SiteInstitucional() {
               </button>
             </div>
 
-            <form onSubmit={enviarLead} className="space-y-4 px-6 py-5">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                  Seu nome completo
-                </label>
-                <input
-                  type="text"
-                  value={nome}
-                  onChange={(e) => setNome(e.target.value)}
-                  placeholder="Nome"
-                  className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                  WhatsApp com DDD
-                </label>
-                <input
-                  type="tel"
-                  value={telefone}
-                  onChange={(e) => setTelefone(e.target.value)}
-                  placeholder="(00) 00000-0000"
-                  className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                  Data preferida (opcional)
-                </label>
-                <input
-                  type="date"
-                  value={data}
-                  min={hoje}
-                  onChange={(e) => setData(e.target.value)}
-                  className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition [color-scheme:dark] focus:border-emerald-500"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                  Melhor horário (opcional)
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {HORARIOS.map((h) => (
-                    <button
-                      key={h}
-                      type="button"
-                      onClick={() => setHorario(h)}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                        horario === h
-                          ? 'border-emerald-500 bg-emerald-500 text-white'
-                          : 'border-gray-700 text-gray-400 hover:border-emerald-500/60 hover:text-emerald-300'
-                      }`}
+            {confirmacaoLead ? (
+              <div className="space-y-4 px-6 py-6 text-center">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
+                  <CheckCircle2 className="h-8 w-8" />
+                </div>
+                <div>
+                  <h4 className="text-lg font-extrabold text-white">
+                    {confirmacaoLead.data
+                      ? 'Aula experimental agendada!'
+                      : 'Solicitação confirmada!'}
+                  </h4>
+                  <p className="mt-1.5 text-sm text-gray-300">
+                    Obrigado, <strong>{confirmacaoLead.nome}</strong>! Seus dados já foram
+                    salvos com nossa equipe.
+                  </p>
+                </div>
+
+                {confirmacaoLead.data && (
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-300">
+                    <CalendarDays className="h-4 w-4" />
+                    {confirmacaoLead.data.split('-').reverse().join('/')}
+                    {confirmacaoLead.horario ? ` às ${confirmacaoLead.horario}` : ''}
+                  </div>
+                )}
+
+                <p className="text-xs text-gray-400">
+                  Mesmo se você não concluir o envio no WhatsApp, seu cadastro já está
+                  garantido na nossa agenda.
+                </p>
+
+                <div className="flex flex-col gap-2 pt-2">
+                  {confirmacaoLead.linkWa && (
+                    <a
+                      href={confirmacaoLead.linkWa}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 py-3 text-sm font-bold text-white transition hover:bg-green-700"
                     >
-                      {h}
-                    </button>
-                  ))}
+                      <MessageCircle className="h-4 w-4" />
+                      Abrir no WhatsApp
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={fecharModalLead}
+                    className="w-full rounded-xl border border-gray-700 py-2.5 text-sm font-semibold text-gray-300 transition hover:bg-gray-800"
+                  >
+                    Concluir
+                  </button>
                 </div>
               </div>
+            ) : (
+              <form onSubmit={enviarLead} className="space-y-4 px-6 py-5">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                    Seu nome completo
+                  </label>
+                  <input
+                    type="text"
+                    value={nome}
+                    onChange={(e) => setNome(e.target.value)}
+                    placeholder="Nome"
+                    className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                    WhatsApp com DDD
+                  </label>
+                  <input
+                    type="tel"
+                    value={telefone}
+                    onChange={(e) => setTelefone(e.target.value)}
+                    placeholder="(00) 00000-0000"
+                    className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                    Data preferida (opcional)
+                  </label>
+                  <input
+                    type="date"
+                    value={data}
+                    min={hoje}
+                    onChange={(e) => setData(e.target.value)}
+                    className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition [color-scheme:dark] focus:border-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                    Melhor horário (opcional)
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {HORARIOS.map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setHorario((prev) => (prev === h ? '' : h))}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                          horario === h
+                            ? 'border-emerald-500 bg-emerald-500 text-white'
+                            : 'border-gray-700 text-gray-400 hover:border-emerald-500/60 hover:text-emerald-300'
+                        }`}
+                      >
+                        {h}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-              <button
-                type="submit"
-                disabled={salvando}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-bold text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 disabled:opacity-60"
-              >
-                {salvando ? (
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                ) : (
-                  <MessageCircle className="h-5 w-5" />
-                )}
-                Confirmar pelo WhatsApp
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={salvando}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-bold text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 disabled:opacity-60"
+                >
+                  {salvando ? (
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                  ) : (
+                    <MessageCircle className="h-5 w-5" />
+                  )}
+                  Confirmar Agendamento
+                </button>
+              </form>
+            )}
           </div>
         </div>
       )}

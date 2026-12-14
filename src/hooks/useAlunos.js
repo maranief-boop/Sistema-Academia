@@ -27,6 +27,15 @@ export function useAlunos() {
       if (!e2) {
         data = d2
         error = null
+      } else {
+        const { data: d3, error: e3 } = await supabase
+          .from('alunos')
+          .select('id, nome, telefone, cpf, plano_valor, status_pagamento, data_vencimento, data_ultimo_pagamento, forma_pagamento, created_at')
+          .order('nome')
+        if (!e3) {
+          data = d3
+          error = null
+        }
       }
     }
     if (error) setErro(error.message)
@@ -40,11 +49,17 @@ export function useAlunos() {
 
   // INSERT
   const criar = useCallback(async (payload) => {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('alunos')
       .insert(payload)
       .select()
       .single()
+    if (error && !payload.pin && String(error.message || '').includes('pin')) {
+      const { pin: _omit, ...semPin } = payload
+      const res = await supabase.from('alunos').insert(semPin).select().single()
+      data = res.data
+      error = res.error
+    }
     if (error) throw error
     setAlunos((prev) => [...prev, data].sort((a, b) => a.nome.localeCompare(b.nome)))
     return data
@@ -52,12 +67,18 @@ export function useAlunos() {
 
   // UPDATE
   const atualizar = useCallback(async (id, payload) => {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('alunos')
       .update(payload)
       .eq('id', id)
       .select()
       .single()
+    if (error && !payload.pin && String(error.message || '').includes('pin')) {
+      const { pin: _omit, ...semPin } = payload
+      const res = await supabase.from('alunos').update(semPin).eq('id', id).select().single()
+      data = res.data
+      error = res.error
+    }
     if (error) throw error
     setAlunos((prev) => prev.map((a) => (a.id === id ? data : a)))
     return data

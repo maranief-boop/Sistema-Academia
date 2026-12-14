@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   UserX,
   ChevronRight,
+  ChevronDown,
   BarChart3,
   Target,
   TrendingUp,
@@ -38,7 +39,11 @@ import {
   diasDesde,
   iniciais
 } from '../utils/format'
-import { mapaUltimoCheckin } from '../utils/metrics'
+import {
+  mapaUltimoCheckin,
+  classificarAusencias,
+  LIMITE_INATIVO_ANTIGO
+} from '../utils/metrics'
 import {
   MESES_ROTULO,
   agregarSemanal,
@@ -109,6 +114,7 @@ export default function Checkins() {
 
   // ----- Histórico detalhado do aluno (modal) -----
   const [alunoHistorico, setAlunoHistorico] = useState(null)
+  const [mostrarInativos, setMostrarInativos] = useState(false)
 
   // Busca todos os check-ins do ano corrente para o gráfico de volume
   const carregarVolume = useCallback(async () => {
@@ -192,18 +198,11 @@ export default function Checkins() {
     return historicos.filter((h) => h.aluno_id === filtroAlunoHistorico)
   }, [historicos, filtroAlunoHistorico])
 
-  // ----- Alunos que não treinam há 7+ dias -----
-  const ausentes = useMemo(() => {
-    const ultimo = mapaUltimoCheckin(checkins)
-    return alunos
-      .map((a) => {
-        const ultimoCheck = ultimo[a.id]
-        const atraso = ultimoCheck ? diasDesde(ultimoCheck) : diasDesde(a.created_at)
-        return { aluno: a, atraso }
-      })
-      .filter((x) => x.atraso >= LIMITE)
-      .sort((x, y) => y.atraso - x.atraso)
-  }, [alunos, checkins])
+  // ----- Classificação de ausências (7-45d, 46+d e Sem 1º check-in) -----
+  const { riscoEvasao, inativosAntigos, semPrimeiroCheckin } = useMemo(
+    () => classificarAusencias(alunos, checkins),
+    [alunos, checkins]
+  )
 
   // ----- Cruzamento: dias de treino (esperado) x check-ins (realizado) -----
   const frequencia = useMemo(() => {
@@ -525,41 +524,122 @@ export default function Checkins() {
         )}
       </Card>
 
-      {/* ---------- Alerta de evasão (destaque para ausentes) ---------- */}
-      {ausentes.length > 0 && (
-        <Card className="border-l-4 border-l-red-500 p-4">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-red-100 p-2 text-red-700 dark:bg-red-950 dark:text-red-300">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-zinc-900 dark:text-zinc-100">
-                {ausentes.length} aluno(s) ausente(s) há mais de {LIMITE} dias
-              </p>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                Priorize a recuperação: chame esses alunos no WhatsApp para evitar a evasão.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {ausentes.slice(0, 6).map(({ aluno, atraso }) => (
-                  <Link
-                    key={aluno.id}
-                    to={`/financeiro`}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-200 dark:bg-red-950 dark:text-red-300 dark:hover:bg-red-900"
-                  >
-                    <UserX className="h-3 w-3" />
-                    {aluno.nome}
-                    <span className="opacity-70">· {atraso}d</span>
-                  </Link>
-                ))}
-                {ausentes.length > 6 && (
-                  <span className="px-2 py-1 text-xs text-zinc-500">
-                    +{ausentes.length - 6} outros
-                  </span>
-                )}
+      {/* ---------- Alerta de evasão: fila prioritária (7 a 45 dias), Sem 1º check-in e Inativos (46+ dias) ---------- */}
+      {(riscoEvasao.length > 0 || semPrimeiroCheckin.length > 0 || inativosAntigos.length > 0) && (
+        <div className="space-y-3">
+          {riscoEvasao.length > 0 && (
+            <Card className="border-l-4 border-l-red-500 p-4">
+              <div className="flex items-start gap-3">
+                <div className="rounded-xl bg-red-100 p-2 text-red-700 dark:bg-red-950 dark:text-red-300">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-zinc-900 dark:text-zinc-100">
+                    Risco de evasão (7 a 45 dias) · {riscoEvasao.length} aluno(s)
+                  </p>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    Fila prioritária: chame esses alunos para evitar a evasão.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {riscoEvasao.slice(0, 8).map(({ aluno, diasSemTreinar }) => (
+                      <Link
+                        key={aluno.id}
+                        to="/app/financeiro"
+                        className="inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-200 dark:bg-red-950 dark:text-red-300 dark:hover:bg-red-900"
+                      >
+                        <UserX className="h-3 w-3" />
+                        {aluno.nome}
+                        <span className="opacity-70">· {diasSemTreinar}d</span>
+                      </Link>
+                    ))}
+                    {riscoEvasao.length > 8 && (
+                      <span className="px-2 py-1 text-xs text-zinc-500">
+                        +{riscoEvasao.length - 8} outros
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-        </Card>
+            </Card>
+          )}
+
+          {semPrimeiroCheckin.length > 0 && (
+            <Card className="border-l-4 border-l-sky-500 p-4">
+              <div className="flex items-start gap-3">
+                <div className="rounded-xl bg-sky-100 p-2 text-sky-700 dark:bg-sky-950 dark:text-sky-300">
+                  <CalendarCheck className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-zinc-900 dark:text-zinc-100">
+                    Sem 1º check-in · {semPrimeiroCheckin.length} aluno(s)
+                  </p>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    Grupo separado por data de matrícula (ainda sem nenhum check-in).
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {semPrimeiroCheckin.slice(0, 8).map(({ aluno, diasMatricula }) => (
+                      <button
+                        key={aluno.id}
+                        type="button"
+                        onClick={() => setAlunoHistorico(aluno)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700 transition hover:bg-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:hover:bg-sky-900"
+                      >
+                        {aluno.nome}
+                        <span className="opacity-75">
+                          · {diasMatricula === 0 ? 'matrícula hoje' : `matrícula há ${diasMatricula}d`}
+                        </span>
+                      </button>
+                    ))}
+                    {semPrimeiroCheckin.length > 8 && (
+                      <span className="px-2 py-1 text-xs text-zinc-500">
+                        +{semPrimeiroCheckin.length - 8} outros
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {inativosAntigos.length > 0 && (
+            <Card className="p-4">
+              <button
+                type="button"
+                onClick={() => setMostrarInativos((v) => !v)}
+                className="flex w-full items-center justify-between text-left"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-bold text-zinc-700 dark:text-zinc-200">
+                    Inativos antigos (46+ dias)
+                  </span>
+                  <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                    {inativosAntigos.length}
+                  </span>
+                </div>
+                <ChevronDown
+                  className={`h-4 w-4 text-zinc-500 transition-transform ${
+                    mostrarInativos ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              {mostrarInativos && (
+                <div className="mt-3 flex flex-wrap gap-1.5 border-t border-zinc-200 pt-3 dark:border-zinc-800">
+                  {inativosAntigos.map(({ aluno, diasSemTreinar }) => (
+                    <button
+                      key={aluno.id}
+                      type="button"
+                      onClick={() => setAlunoHistorico(aluno)}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-1 text-xs font-semibold text-zinc-600 transition hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                    >
+                      {aluno.nome}
+                      <span className="opacity-75">· {diasSemTreinar}d</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
+        </div>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -629,7 +709,9 @@ export default function Checkins() {
               {alunos.map((a) => {
                 const ultimo = mapaUltimoCheckin(checkins)[a.id]
                 const atraso = ultimo ? diasDesde(ultimo) : null
-                const risco = atraso !== null ? atraso >= LIMITE : diasDesde(a.created_at) >= LIMITE
+                const risco = atraso !== null && atraso >= LIMITE && atraso < LIMITE_INATIVO_ANTIGO
+                const inativoAntigo = atraso !== null && atraso >= LIMITE_INATIVO_ANTIGO
+                const diasMatricula = Math.max(0, diasDesde(a.created_at) ?? 0)
                 const hoje = fezCheckinHoje(a.id)
                 return (
                   <li
@@ -657,16 +739,22 @@ export default function Checkins() {
                         className={`text-xs ${
                           risco
                             ? 'font-semibold text-red-600 dark:text-red-400'
-                            : 'text-zinc-500 dark:text-zinc-400'
+                            : atraso === null
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : 'text-zinc-500 dark:text-zinc-400'
                         }`}
                       >
                         {hoje
                           ? 'Treinou hoje ✅'
                           : atraso === null
-                            ? 'Ainda não treinou'
-                            : risco
-                              ? `Sem treinar há ${atraso} dia(s)`
-                              : `Último treino: ${formatarData(ultimo)}`}
+                            ? diasMatricula === 0
+                              ? 'Sem 1º check-in · matrícula hoje'
+                              : `Sem 1º check-in · matrícula há ${diasMatricula}d`
+                            : inativoAntigo
+                              ? `Inativo há ${atraso} dia(s)`
+                              : risco
+                                ? `Risco de evasão: ${atraso} dia(s)`
+                                : `Último treino: ${formatarData(ultimo)}`}
                       </p>
                     </div>
                     {risco && <AlertTriangle className="h-4 w-4 shrink-0 text-red-500" />}

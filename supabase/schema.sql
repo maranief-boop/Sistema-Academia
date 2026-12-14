@@ -17,7 +17,7 @@ create table if not exists public.alunos (
   nome              text not null,
   telefone          text,
   cpf               text,
-  pin               text,          -- PIN de 4 dígitos para acesso ao Portal do Aluno
+  pin               text,          -- PIN de 4 a 6 dígitos para acesso ao Portal do Aluno
   plano_valor       numeric(10,2) not null default 0,
   status_pagamento  text not null default 'em_dia',
   data_vencimento   date,
@@ -28,9 +28,9 @@ create table if not exists public.alunos (
 );
 
 -- Para bancos já existentes: adiciona as colunas sem quebrar os dados
+alter table public.alunos add column if not exists pin text;
 alter table public.alunos add column if not exists data_ultimo_pagamento date;
 alter table public.alunos add column if not exists forma_pagamento text;
-alter table public.alunos add column if not exists pin text;
 
 create index if not exists alunos_status_idx on public.alunos (status_pagamento);
 create index if not exists alunos_vencimento_idx on public.alunos (data_vencimento);

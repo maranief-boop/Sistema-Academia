@@ -19,9 +19,12 @@ import {
   Copy,
   CreditCard,
   Dumbbell,
+  Eye,
+  EyeOff,
   Heart,
   ListTree,
   Loader2,
+  Lock,
   LogOut,
   Maximize2,
   Phone,
@@ -49,6 +52,7 @@ type Aluno = {
   nome: string
   telefone?: string | null
   cpf?: string | null
+  pin?: string | null
   plano_valor?: number
   status_pagamento?: string
   forma_pagamento?: string | null
@@ -377,15 +381,34 @@ export default function PortalAluno() {
   const { config } = useApp()
   const { toast } = useToast()
 
+  useEffect(() => {
+    document.title = `Portal do Aluno · ${config.nome_academia}`
+    let metaRobots = document.head.querySelector('meta[name="robots"]')
+    if (!metaRobots) {
+      metaRobots = document.createElement('meta')
+      metaRobots.setAttribute('name', 'robots')
+      document.head.appendChild(metaRobots)
+    }
+    metaRobots.setAttribute('content', 'noindex, nofollow')
+  }, [config.nome_academia])
+
   // ---------- Sessão (localStorage) ----------
   const [sessao, setSessao] = useState<Sessao | null>(lerSessao)
 
   // ---------- Login ----------
   const [identificador, setIdentificador] = useState('')
+  const [pin, setPin] = useState('')
+  const [mostrarPin, setMostrarPin] = useState(false)
   const [buscando, setBuscando] = useState(false)
   const [erro, setErro] = useState('')
-  const [pendente, setPendente] = useState<Aluno | null>(null) // Aluno encontrado, aguardando PIN
-  const [pinDigitado, setPinDigitado] = useState('')
+
+  const formatarCpf = (valor: string) => {
+    const d = valor.replace(/\D/g, '').slice(0, 11)
+    if (d.length <= 3) return d
+    if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`
+    if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`
+    return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
+  }
 
   // ---------- Check-in do dia ----------
   const [verificandoCheckin, setVerificandoCheckin] = useState(false)
@@ -480,20 +503,23 @@ export default function PortalAluno() {
       : { rotulo: 'Aberto', cor: 'amber' }
 
   // ===================================================================
-  // LOGIN — valida CPF ou telefone na tabela "alunos" do Supabase
+  // LOGIN — exige CPF + PIN (4 a 6 dígitos) na tabela "alunos" do Supabase
   // ===================================================================
   const entrar = async (ev: any) => {
     ev.preventDefault()
-    const digitos = identificador.replace(/\D/g, '')
-    if (digitos.length < 8) {
-      setErro('Digite um CPF ou telefone válido.')
+    const cpfDigitos = identificador.replace(/\D/g, '')
+    if (cpfDigitos.length !== 11) {
+      setErro('Digite um CPF válido com 11 dígitos.')
+      return
+    }
+    const pinDigitos = pin.replace(/\D/g, '')
+    if (pinDigitos.length < 4 || pinDigitos.length > 6) {
+      setErro('Digite seu PIN de 4 a 6 dígitos.')
       return
     }
     setBuscando(true)
     setErro('')
     try {
-      // Busca real no banco (a comparação usa só dígitos, aceitando
-      // formatações como "(11) 99999-9999" ou "123.456.789-00")
       const { data, error } = await supabase
         .from('alunos')
         .select('*')
@@ -502,63 +528,26 @@ export default function PortalAluno() {
 
       const match = (data || []).find((a: Aluno) => {
         const cpf = (a.cpf || '').replace(/\D/g, '')
-        const tel = (a.telefone || '').replace(/\D/g, '')
-        return cpf === digitos || (tel.length >= 8 && tel === digitos)
+        return cpf.length === 11 && cpf === cpfDigitos
       })
 
-      if (!match) {
-        setErro('Aluno não encontrado. Verifique o CPF ou telefone.')
+      const pinCadastrado = (match?.pin || '').replace(/\D/g, '')
+      const pinEsperado =
+        pinCadastrado.length >= 4 ? pinCadastrado : cpfDigitos.slice(0, 4)
+
+      if (!match || pinDigitos !== pinEsperado) {
+        setErro('CPF ou PIN inválidos. Verifique os dados ou fale com a recepção.')
         return
       }
 
-      // Se o aluno tem PIN configurado, solicita verificação
-      if (match.pin) {
-        setPendente(match)
-        setPinDigitado('')
-        setBuscando(false)
-        return
-      }
-
-      // Sem PIN: login direto
+      // Mantém a sessão ativa no localStorage para acesso rápido no celular
       const nova: Sessao = { aluno: match, logadaEm: new Date().toISOString() }
       localStorage.setItem(CHAVE_SESSAO, JSON.stringify(nova))
       setSessao(nova)
+      setPin('')
       toast(`Bem-vindo(a), ${match.nome.split(' ')[0]}! 💪`)
     } catch (e: any) {
       setErro(e?.message || 'Erro ao acessar. Tente novamente.')
-    } finally {
-      setBuscando(false)
-    }
-  }
-
-  // ===================================================================
-  // VERIFICAR PIN — valida o PIN digitado contra o salvo no banco
-  // ===================================================================
-  const verificarPin = async (ev: any) => {
-    ev.preventDefault()
-    if (!pendente) return
-    if (pinDigitado.length < 4) {
-      setErro('O PIN deve ter pelo menos 4 dígitos.')
-      return
-    }
-    setBuscando(true)
-    setErro('')
-    try {
-      // Compara o PIN digitado com o salvo no banco
-      if (pinDigitado !== pendente.pin) {
-        setErro('PIN incorreto. Tente novamente.')
-        setBuscando(false)
-        return
-      }
-      // PIN correto: efetua login
-      const nova: Sessao = { aluno: pendente, logadaEm: new Date().toISOString() }
-      localStorage.setItem(CHAVE_SESSAO, JSON.stringify(nova))
-      setSessao(nova)
-      setPendente(null)
-      setPinDigitado('')
-      toast(`Bem-vindo(a), ${pendente.nome.split(' ')[0]}! 💪`)
-    } catch (e: any) {
-      setErro(e?.message || 'Erro ao verificar PIN.')
     } finally {
       setBuscando(false)
     }
@@ -571,6 +560,8 @@ export default function PortalAluno() {
     localStorage.removeItem(CHAVE_SESSAO)
     setSessao(null)
     setIdentificador('')
+    setPin('')
+    setMostrarPin(false)
     setErro('')
     setJaCheckinHoje(false)
     setCheckinSucesso(false)
@@ -1288,122 +1279,92 @@ export default function PortalAluno() {
             <p className="mt-1 text-sm font-medium text-white/60">{SLOGAN}</p>
           </div>
 
-          {/* Formulário (vidro) — CPF/Telefone ou PIN */}
-          {!pendente ? (
-            <form onSubmit={entrar} className="space-y-4">
-              <div className={`${VIDRO} p-5`}>
+          {/* Formulário (vidro) */}
+          <form onSubmit={entrar} className="space-y-4">
+            <div className={`${VIDRO} space-y-3.5 p-5`}>
+              <div>
                 <label
-                  htmlFor="identificador"
+                  htmlFor="cpf-aluno"
                   className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/60"
                 >
-                  CPF ou Telefone
+                  CPF
                 </label>
                 <div className="relative">
-                  <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
                   <input
-                    id="identificador"
+                    id="cpf-aluno"
                     value={identificador}
-                    onChange={(e) => setIdentificador(e.target.value)}
-                    placeholder="Ex.: 11999999999"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-9 pr-3 text-sm text-white outline-none transition backdrop-blur placeholder:text-white/40 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
+                    onChange={(e) => setIdentificador(formatarCpf(e.target.value))}
+                    placeholder="000.000.000-00"
+                    inputMode="numeric"
+                    autoComplete="username"
+                    maxLength={14}
+                    className="w-full rounded-xl border border-white/15 bg-white/10 py-3 pl-9 pr-3 text-sm text-white outline-none transition backdrop-blur placeholder:text-white/40 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
                   />
                 </div>
-
-                {erro && (
-                  <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2.5 text-sm text-red-200">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{erro}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={buscando}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-700 py-3 text-sm font-bold text-white shadow-lg shadow-primary-900/50 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
-                >
-                  {buscando ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <User className="h-4 w-4" />
-                  )}
-                  {buscando ? 'Verificando...' : 'Entrar no meu espaço'}
-                </button>
               </div>
-            </form>
-          ) : (
-            <form onSubmit={verificarPin} className="space-y-4">
-              <div className={`${VIDRO} p-5`}>
-                <div className="mb-4 flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-sm font-extrabold ring-1 ring-white/30">
-                    {iniciais(pendente.nome)}
-                  </span>
-                  <div>
-                    <p className="text-sm font-bold">{pendente.nome}</p>
-                    <p className="text-xs text-white/50">Digite seu PIN para entrar</p>
-                  </div>
-                </div>
 
+              <div>
                 <label
-                  htmlFor="pin"
+                  htmlFor="pin-aluno"
                   className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/60"
                 >
-                  PIN de Acesso
+                  PIN de acesso (4 a 6 dígitos)
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
                   <input
-                    id="pin"
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={8}
-                    value={pinDigitado}
-                    onChange={(e) => setPinDigitado(e.target.value.replace(/\D/g, ''))}
+                    id="pin-aluno"
+                    type={mostrarPin ? 'text' : 'password'}
+                    value={pin}
+                    onChange={(e) =>
+                      setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
                     placeholder="••••"
-                    autoFocus
-                    autoComplete="off"
-                    className="w-full rounded-xl border border-white/15 bg-white/10 py-2.5 pl-9 pr-3 text-center text-lg tracking-[0.5em] text-white outline-none transition backdrop-blur placeholder:text-white/30 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
+                    inputMode="numeric"
+                    autoComplete="current-password"
+                    maxLength={6}
+                    className="w-full rounded-xl border border-white/15 bg-white/10 py-3 pl-9 pr-10 text-sm tracking-widest text-white outline-none transition backdrop-blur placeholder:tracking-normal placeholder:text-white/40 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setMostrarPin((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-white/50 transition hover:text-white"
+                    aria-label={mostrarPin ? 'Ocultar PIN' : 'Mostrar PIN'}
+                  >
+                    {mostrarPin ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
                 </div>
-
-                {erro && (
-                  <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2.5 text-sm text-red-200">
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{erro}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={buscando || pinDigitado.length < 4}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-700 py-3 text-sm font-bold text-white shadow-lg shadow-primary-900/50 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
-                >
-                  {buscando ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Lock className="h-4 w-4" />
-                  )}
-                  {buscando ? 'Verificando...' : 'Entrar'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPendente(null)
-                    setPinDigitado('')
-                    setErro('')
-                  }}
-                  className="mt-3 w-full text-center text-xs text-white/50 transition hover:text-white/80"
-                >
-                  ← Voltar
-                </button>
               </div>
-            </form>
-          )}
+
+              {erro && (
+                <div className="flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2.5 text-sm text-red-200">
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span>{erro}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={buscando}
+                className="mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-700 py-3.5 text-sm font-bold text-white shadow-lg shadow-primary-900/50 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+              >
+                {buscando ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <User className="h-4 w-4" />
+                )}
+                {buscando ? 'Verificando...' : 'Entrar no meu espaço'}
+              </button>
+            </div>
+          </form>
 
           <p className="mt-4 text-center text-xs text-white/40">
-            Acesso exclusivo para alunos cadastrados.
+            Acesso exclusivo para alunos cadastrados · CPF + PIN.
           </p>
         </div>
       </div>

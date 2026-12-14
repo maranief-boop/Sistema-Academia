@@ -1,6 +1,6 @@
 /* Service Worker do PWA — estratégia "network-first" com fallback em cache.
    Garante que o app funcione offline após a primeira visita. */
-const CACHE = 'sistema-academia-v2'
+const CACHE = 'sistema-academia-v3'
 
 self.addEventListener('install', () => {
   self.skipWaiting()
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (event) => {
       } catch {
         const cached = await caches.match(req)
         if (cached) return cached
-        const shell = await caches.match('./index.html')
+        const shell = (await caches.match('/index.html')) || (await caches.match('/'))
         if (shell) return shell
         return new Response('Offline', { status: 503, statusText: 'Service Unavailable' })
       }

@@ -109,7 +109,11 @@ function CardLead({ lead, arrastando, onDragStart, onEdit, onDelete, onMover }) 
 
       <p className="mt-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
         {lead?.telefone || 'Sem telefone'}
-        {lead?.data_preferida ? ` · ${lead.data_preferida.slice(0, 5)}` : ''}
+        {lead?.data_preferida
+          ? ` · ${lead.data_preferida.slice(0, 10).split('-').reverse().slice(0, 2).join('/')}${
+              lead.horario_preferido ? ` ${lead.horario_preferido}` : ''
+            }`
+          : ''}
       </p>
 
       <div className="mt-2 flex items-center justify-between">
@@ -262,6 +266,8 @@ export default function Crm() {
       telefone: fd.get('telefone'),
       origem: fd.get('origem'),
       stage: fd.get('stage'),
+      data_preferida: fd.get('data_preferida') || null,
+      horario_preferido: fd.get('horario_preferido') || null,
       notas: fd.get('notas')
     }
     if (!payload.nome) return toast('Informe o nome do lead', 'aviso')
@@ -270,13 +276,7 @@ export default function Crm() {
     const r =
       modal === 'novo'
         ? await criar(payload)
-        : await atualizar(modal?.id, {
-            nome: payload.nome,
-            telefone: payload.telefone,
-            origem: payload.origem,
-            stage: payload.stage,
-            notas: payload.notas
-          })
+        : await atualizar(modal?.id, payload)
     setSalvando(false)
     if (r.erro) return toast(`Erro ao salvar: ${r.erro}`, 'erro')
     setModal(null)
@@ -322,7 +322,7 @@ export default function Crm() {
 
       {/* Link rápido para a agenda */}
       <Link
-        to="/crm/agenda"
+        to="/app/crm/agenda"
         className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-600 transition hover:border-primary-500/50 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
       >
         <CalendarDays className="h-4 w-4" />
@@ -568,6 +568,26 @@ export default function Crm() {
                 </option>
               ))}
             </Select>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label>Data preferida (agendamento)</Label>
+              <Input
+                type="date"
+                name="data_preferida"
+                defaultValue={
+                  modal === 'novo' ? '' : (modal?.data_preferida || '').slice(0, 10)
+                }
+              />
+            </div>
+            <div>
+              <Label>Horário preferido</Label>
+              <Input
+                type="time"
+                name="horario_preferido"
+                defaultValue={modal === 'novo' ? '' : modal?.horario_preferido || ''}
+              />
+            </div>
           </div>
           <div>
             <Label>Notas</Label>

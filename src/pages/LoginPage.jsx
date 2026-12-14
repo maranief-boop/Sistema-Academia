@@ -1,7 +1,7 @@
 // =====================================================================
 // Tela de Login — Painel do Gestor (Supabase Auth)
 // =====================================================================
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2, Lock, Mail, UserPlus, Eye, EyeOff } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useToast } from '../components/Toast'
@@ -11,6 +11,17 @@ export default function LoginPage({ auth }) {
   const { config } = useApp()
   const { toast } = useToast()
   const { login, cadastrar, erro } = auth
+
+  useEffect(() => {
+    document.title = `Login · ${config.nome_academia}`
+    let metaRobots = document.head.querySelector('meta[name="robots"]')
+    if (!metaRobots) {
+      metaRobots = document.createElement('meta')
+      metaRobots.setAttribute('name', 'robots')
+      document.head.appendChild(metaRobots)
+    }
+    metaRobots.setAttribute('content', 'noindex, nofollow')
+  }, [config.nome_academia])
 
   const [modo, setModo] = useState('login') // 'login' | 'cadastro'
   const [email, setEmail] = useState('')

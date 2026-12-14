@@ -182,7 +182,7 @@ export default function Alunos() {
                     <Stethoscope className="h-4 w-4" />
                   </button>
                   <Link
-                    to={`/treinos?aluno=${aluno.id}`}
+                    to={`/app/treinos?aluno=${aluno.id}`}
                     className="rounded-lg p-2 text-primary-600 transition hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-950"
                     title="Ficha de treino"
                   >

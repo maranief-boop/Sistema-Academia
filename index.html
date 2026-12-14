@@ -3,14 +3,102 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="description" content="Sistema de gestão para academias de bairro e estúdios de personal trainer" />
+    <title>Academia Corpo e Ação | Academia em Mirandópolis-SP — Musculação, HIIT e Aulas Coletivas</title>
+    <meta
+      name="description"
+      content="Transforme seu corpo e sua saúde na Academia Corpo e Ação em Mirandópolis-SP. Musculação e hipertrofia, treinamento HIIT, Jump, Spinning e aulas coletivas em ambiente climatizado. Agende sua aula experimental."
+    />
+    <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#16a34a" id="meta-theme" />
-    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="canonical" href="/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:site_name" content="Academia Corpo e Ação" />
+    <meta
+      property="og:title"
+      content="Academia Corpo e Ação | Academia em Mirandópolis-SP — Musculação, HIIT e Aulas Coletivas"
+    />
+    <meta
+      property="og:description"
+      content="Metodologia comprovada para resultados reais em Mirandópolis-SP. Musculação, HIIT, Jump, Spinning e Localizada em ambiente climatizado. Agende sua aula experimental!"
+    />
+    <meta property="og:url" content="/" />
+    <meta property="og:image" content="/fundo.png" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Academia Corpo e Ação | Academia em Mirandópolis-SP" />
+    <meta
+      name="twitter:description"
+      content="Musculação e hipertrofia, treinamento HIIT e aulas coletivas em Mirandópolis-SP. Agende sua aula experimental."
+    />
+    <meta name="twitter:image" content="/fundo.png" />
+
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <title>Sistema Academia</title>
+
+    <script type="application/ld+json" id="schema-exercise-gym">
+      {
+        "@context": "https://schema.org",
+        "@type": "ExerciseGym",
+        "name": "Academia Corpo e Ação",
+        "description": "Academia em Mirandópolis-SP com musculação e hipertrofia, treinamento HIIT e aulas coletivas (Jump, Spinning, Ginástica Localizada e Alongamento), equipamentos modernos e ambiente climatizado.",
+        "image": "/fundo.png",
+        "telephone": "+55 18 98109-3334",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "R. Rui Barbosa, 603 - Centro",
+          "addressLocality": "Mirandópolis",
+          "addressRegion": "SP",
+          "postalCode": "16800-000",
+          "addressCountry": "BR"
+        },
+        "openingHours": ["Mo-Fr 07:00-20:00"],
+        "openingHoursSpecification": [
+          {
+            "@type": "OpeningHoursSpecification",
+            "dayOfWeek": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+            "opens": "07:00",
+            "closes": "20:00"
+          }
+        ],
+        "hasOfferCatalog": {
+          "@type": "OfferCatalog",
+          "name": "Modalidades",
+          "itemListElement": [
+            {
+              "@type": "Offer",
+              "itemOffered": {
+                "@type": "Service",
+                "name": "Musculação e Hipertrofia",
+                "description": "Anilhas olímpicas, máquinas articuladas e treino personalizado com acompanhamento profissional."
+              }
+            },
+            {
+              "@type": "Offer",
+              "itemOffered": {
+                "@type": "Service",
+                "name": "Treinamento HIIT",
+                "description": "Treinos intervalados de alta intensidade de 30 minutos para queima calórica acelerada."
+              }
+            },
+            {
+              "@type": "Offer",
+              "itemOffered": {
+                "@type": "Service",
+                "name": "Aulas Coletivas",
+                "description": "Jump, Spinning, Ginástica Localizada e Alongamento."
+              }
+            }
+          ]
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
