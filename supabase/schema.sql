@@ -283,9 +283,47 @@ values (1, 'Academia Corpo e Ação', './logo.png', '#16a34a')
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------
+-- Tabela: horarios_agendamento (Agenda do Site & Capacidade)
+-- Turnos: Manhã | Tarde | Noite — hora no formato HH:MM
+-- ---------------------------------------------------------------------
+create table if not exists public.horarios_agendamento (
+  id         uuid primary key default gen_random_uuid(),
+  turno      text not null check (turno in ('Manhã', 'Tarde', 'Noite')),
+  hora       text not null,
+  ativo      boolean not null default true,
+  max_vagas  integer not null default 1 check (max_vagas >= 1),
+  created_at timestamptz not null default now(),
+  constraint horarios_agendamento_hora_check check (hora ~ '^\d{2}:\d{2}$')
+);
+
+create unique index if not exists horarios_agendamento_hora_key
+  on public.horarios_agendamento (hora);
+
+-- Seed inicial apenas se a tabela estiver vazia
+insert into public.horarios_agendamento (turno, hora, ativo, max_vagas)
+select v.turno, v.hora, true, 1
+from (values
+  ('Manhã', '07:00'),
+  ('Manhã', '08:00'),
+  ('Manhã', '09:00'),
+  ('Manhã', '10:00'),
+  ('Manhã', '11:00'),
+  ('Tarde', '12:00'),
+  ('Tarde', '13:00'),
+  ('Tarde', '14:00'),
+  ('Tarde', '15:00'),
+  ('Tarde', '16:00'),
+  ('Tarde', '17:00'),
+  ('Noite', '18:00'),
+  ('Noite', '19:00'),
+  ('Noite', '20:00')
+) as v(turno, hora)
+where not exists (select 1 from public.horarios_agendamento);
+
+-- ---------------------------------------------------------------------
 -- Tabela: leads (Site Institucional + CRM — pipeline de vendas)
 -- Estágios: novo -> atendimento -> agendamento -> convertido
--- "Agendamentos" são leads com data_preferida preenchida (agenda do CRM).
+-- Status de agendamento ativo: novo, em_atendimento, experimental, confirmado
 -- ---------------------------------------------------------------------
 create table if not exists public.leads (
   id                uuid primary key default gen_random_uuid(),
@@ -293,26 +331,338 @@ create table if not exists public.leads (
   telefone          text,
   origem            text not null default 'Site Institucional',
   stage             text not null default 'novo',
+  status            text not null default 'novo',
+  objetivo          text,
+  observacao_saude  text,
+  consentimento_lgpd boolean not null default false,
   notas             text,
   data_preferida    date,
+  data_agendada     date,
   horario_preferido text,
+  horario           text,
   data_captura      timestamptz not null default now(),
-  created_at        timestamptz not null default now(),
-  constraint leads_stage_check check (stage in ('novo', 'atendimento', 'agendamento', 'convertido'))
+  created_at        timestamptz not null default now()
 );
 
 -- Para bancos já existentes: garante as colunas novas sem quebrar os dados
 alter table public.leads add column if not exists telefone text;
 alter table public.leads add column if not exists origem text not null default 'Site Institucional';
 alter table public.leads add column if not exists stage text not null default 'novo';
+alter table public.leads add column if not exists status text not null default 'novo';
+alter table public.leads add column if not exists objetivo text;
+alter table public.leads add column if not exists observacao_saude text;
+alter table public.leads add column if not exists consentimento_lgpd boolean not null default false;
 alter table public.leads add column if not exists notas text;
 alter table public.leads add column if not exists data_preferida date;
+alter table public.leads add column if not exists data_agendada date;
 alter table public.leads add column if not exists horario_preferido text;
+alter table public.leads add column if not exists horario text;
 alter table public.leads add column if not exists data_captura timestamptz not null default now();
 
+alter table public.leads drop constraint if exists leads_stage_check;
+alter table public.leads
+  add constraint leads_stage_check
+  check (stage in ('novo', 'atendimento', 'em_atendimento', 'agendamento', 'experimental', 'confirmado', 'convertido', 'cancelado'));
+
 create index if not exists leads_stage_idx on public.leads (stage);
+create index if not exists leads_status_idx on public.leads (status);
 create index if not exists leads_captura_idx on public.leads (data_captura desc);
 create index if not exists leads_data_preferida_idx on public.leads (data_preferida);
+create index if not exists leads_data_agendada_idx on public.leads (data_agendada);
+
+-- ---------------------------------------------------------------------
+-- RPCs de disponibilidade e agendamento com trava anti-duplicidade
+-- ---------------------------------------------------------------------
+create or replace function public.get_disponibilidade_agendamento(p_data date)
+returns table (
+  id uuid,
+  turno text,
+  hora text,
+  max_vagas integer,
+  ocupados integer,
+  vagas_restantes integer
+)
+language sql
+security definer
+set search_path = public
+as $$
+  select
+    h.id,
+    h.turno,
+    h.hora,
+    h.max_vagas,
+    coalesce(occ.total, 0)::integer as ocupados,
+    greatest(0, h.max_vagas - coalesce(occ.total, 0))::integer as vagas_restantes
+  from public.horarios_agendamento h
+  left join lateral (
+    select count(*)::integer as total
+    from public.leads l
+    where coalesce(l.data_agendada, l.data_preferida) = p_data
+      and left(coalesce(l.horario, l.horario_preferido, ''), 5) = h.hora
+      and coalesce(nullif(l.status, ''), l.stage) in ('novo', 'atendimento', 'em_atendimento', 'agendamento', 'experimental', 'confirmado')
+      and l.stage <> 'cancelado'
+  ) occ on true
+  where h.ativo = true
+  order by h.hora;
+$$;
+
+create or replace function public.agendar_aula_experimental(
+  p_nome text,
+  p_telefone text,
+  p_objetivo text,
+  p_data_agendada date,
+  p_horario text,
+  p_observacao_saude text default null,
+  p_consentimento_lgpd boolean default false
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_hora text := left(trim(coalesce(p_horario, '')), 5);
+  v_max_vagas integer;
+  v_ocupados integer;
+  v_id uuid;
+begin
+  if trim(coalesce(p_nome, '')) = '' then
+    raise exception 'Informe seu nome completo.';
+  end if;
+  if trim(coalesce(p_telefone, '')) = '' then
+    raise exception 'Informe seu WhatsApp com DDD.';
+  end if;
+  if not coalesce(p_consentimento_lgpd, false) then
+    raise exception 'Aceite o consentimento de privacidade (LGPD) para agendar.';
+  end if;
+  if p_data_agendada is null or v_hora !~ '^\d{2}:\d{2}$' then
+    raise exception 'Selecione a data e o horário desejados.';
+  end if;
+
+  -- Trava transacional por (data + horário) para impedir duplicidade simultânea
+  perform pg_advisory_xact_lock(hashtext(p_data_agendada::text || '|' || v_hora));
+
+  select h.max_vagas
+    into v_max_vagas
+    from public.horarios_agendamento h
+   where h.hora = v_hora
+     and h.ativo = true
+   limit 1;
+
+  if v_max_vagas is null then
+    raise exception 'Este horário não está disponível. Escolha outro.';
+  end if;
+
+  select count(*)::integer
+    into v_ocupados
+    from public.leads l
+   where coalesce(l.data_agendada, l.data_preferida) = p_data_agendada
+     and left(coalesce(l.horario, l.horario_preferido, ''), 5) = v_hora
+     and coalesce(nullif(l.status, ''), l.stage) in ('novo', 'atendimento', 'em_atendimento', 'agendamento', 'experimental', 'confirmado')
+     and l.stage <> 'cancelado';
+
+  if v_ocupados >= v_max_vagas then
+    raise exception 'Este horário acabou de ser preenchido. Escolha outro.';
+  end if;
+
+  insert into public.leads (
+    nome,
+    telefone,
+    origem,
+    stage,
+    status,
+    objetivo,
+    observacao_saude,
+    consentimento_lgpd,
+    data_preferida,
+    data_agendada,
+    horario_preferido,
+    horario
+  )
+  values (
+    trim(p_nome),
+    trim(p_telefone),
+    'Site Institucional',
+    'agendamento',
+    'experimental',
+    nullif(trim(coalesce(p_objetivo, '')), ''),
+    nullif(trim(coalesce(p_observacao_saude, '')), ''),
+    true,
+    p_data_agendada,
+    p_data_agendada,
+    v_hora,
+    v_hora
+  )
+  returning id into v_id;
+
+  return jsonb_build_object(
+    'id', v_id,
+    'nome', trim(p_nome),
+    'data_agendada', p_data_agendada,
+    'horario', v_hora
+  );
+end;
+$$;
+
+grant execute on function public.get_disponibilidade_agendamento(date) to anon, authenticated;
+grant execute on function public.agendar_aula_experimental(text, text, text, date, text, text, boolean) to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- RPCs do Portal do Aluno — valida CPF + PIN no servidor (sem expor
+-- a lista de alunos nem os PINs via SELECT para o role anon)
+-- ---------------------------------------------------------------------
+create or replace function public.autenticar_aluno(p_cpf text, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cpf text := regexp_replace(coalesce(p_cpf, ''), '\D', '', 'g');
+  v_pin text := regexp_replace(coalesce(p_pin, ''), '\D', '', 'g');
+  v_aluno public.alunos%rowtype;
+  v_pin_salvo text;
+  v_pin_esperado text;
+begin
+  if length(v_cpf) <> 11 then
+    raise exception 'Digite um CPF válido com 11 dígitos.';
+  end if;
+  if v_pin !~ '^\d{4,6}$' then
+    raise exception 'Digite seu PIN de 4 a 6 dígitos.';
+  end if;
+
+  select *
+    into v_aluno
+    from public.alunos a
+   where regexp_replace(coalesce(a.cpf, ''), '\D', '', 'g') = v_cpf
+   limit 1;
+
+  if v_aluno.id is null then
+    raise exception 'CPF ou PIN inválidos. Verifique os dados ou fale com a recepção.';
+  end if;
+
+  v_pin_salvo := regexp_replace(coalesce(v_aluno.pin, ''), '\D', '', 'g');
+  v_pin_esperado := case
+    when length(v_pin_salvo) >= 4 then v_pin_salvo
+    else left(v_cpf, 4)
+  end;
+
+  if v_pin <> v_pin_esperado then
+    raise exception 'CPF ou PIN inválidos. Verifique os dados ou fale com a recepção.';
+  end if;
+
+  return jsonb_build_object(
+    'id', v_aluno.id,
+    'nome', v_aluno.nome,
+    'telefone', v_aluno.telefone,
+    'cpf', v_aluno.cpf,
+    'plano_valor', v_aluno.plano_valor,
+    'status_pagamento', v_aluno.status_pagamento,
+    'data_vencimento', v_aluno.data_vencimento,
+    'data_ultimo_pagamento', v_aluno.data_ultimo_pagamento,
+    'forma_pagamento', v_aluno.forma_pagamento,
+    'created_at', v_aluno.created_at
+  );
+end;
+$$;
+
+create or replace function public.atualizar_perfil_aluno(
+  p_id uuid,
+  p_cpf_atual text,
+  p_nome text,
+  p_telefone text default null,
+  p_novo_cpf text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cpf_atual text := regexp_replace(coalesce(p_cpf_atual, ''), '\D', '', 'g');
+  v_aluno public.alunos%rowtype;
+begin
+  if trim(coalesce(p_nome, '')) = '' then
+    raise exception 'Informe seu nome.';
+  end if;
+
+  update public.alunos a
+     set nome = trim(p_nome),
+         telefone = nullif(trim(coalesce(p_telefone, '')), ''),
+         cpf = coalesce(nullif(trim(coalesce(p_novo_cpf, '')), ''), a.cpf)
+   where a.id = p_id
+     and regexp_replace(coalesce(a.cpf, ''), '\D', '', 'g') = v_cpf_atual
+  returning * into v_aluno;
+
+  if v_aluno.id is null then
+    raise exception 'Não foi possível validar o aluno para atualizar o perfil.';
+  end if;
+
+  return jsonb_build_object(
+    'id', v_aluno.id,
+    'nome', v_aluno.nome,
+    'telefone', v_aluno.telefone,
+    'cpf', v_aluno.cpf,
+    'plano_valor', v_aluno.plano_valor,
+    'status_pagamento', v_aluno.status_pagamento,
+    'data_vencimento', v_aluno.data_vencimento,
+    'data_ultimo_pagamento', v_aluno.data_ultimo_pagamento,
+    'forma_pagamento', v_aluno.forma_pagamento,
+    'created_at', v_aluno.created_at
+  );
+end;
+$$;
+
+create or replace function public.registrar_pagamento_aluno(
+  p_aluno_id uuid,
+  p_cpf text,
+  p_competencia text,
+  p_valor numeric,
+  p_forma text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cpf text := regexp_replace(coalesce(p_cpf, ''), '\D', '', 'g');
+  v_forma text := case when lower(coalesce(p_forma, '')) = 'pix' then 'pix' else 'cartao' end;
+  v_forma_rotulo text := case when v_forma = 'pix' then 'Pix' else 'Cartão' end;
+  v_hoje date := current_date;
+  v_ok uuid;
+begin
+  select a.id
+    into v_ok
+    from public.alunos a
+   where a.id = p_aluno_id
+     and regexp_replace(coalesce(a.cpf, ''), '\D', '', 'g') = v_cpf
+   limit 1;
+
+  if v_ok is null then
+    raise exception 'Aluno não validado para registrar pagamento.';
+  end if;
+
+  insert into public.pagamentos (aluno_id, competencia, valor, status, forma, data_pagamento)
+  values (p_aluno_id, p_competencia, coalesce(p_valor, 0), 'pago', v_forma, now());
+
+  update public.alunos
+     set status_pagamento = 'em_dia',
+         data_ultimo_pagamento = v_hoje,
+         forma_pagamento = v_forma_rotulo
+   where id = p_aluno_id;
+
+  return jsonb_build_object(
+    'status_pagamento', 'em_dia',
+    'data_ultimo_pagamento', v_hoje,
+    'forma_pagamento', v_forma_rotulo
+  );
+end;
+$$;
+
+grant execute on function public.autenticar_aluno(text, text) to anon, authenticated;
+grant execute on function public.atualizar_perfil_aluno(uuid, text, text, text, text) to anon, authenticated;
+grant execute on function public.registrar_pagamento_aluno(uuid, text, text, numeric, text) to anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- Tabela: macrociclo (planejamento de 12 semanas por aluno)
@@ -339,6 +689,7 @@ alter table public.checkins enable row level security;
 alter table public.macrociclo enable row level security;
 alter table public.configuracoes enable row level security;
 alter table public.exercicios_base enable row level security;
+alter table public.horarios_agendamento enable row level security;
 
 -- ---------------------------------------------------------------------
 -- Política: Gestor autenticado (role = 'authenticated') tem acesso total
@@ -397,28 +748,32 @@ create policy "Gestor: acesso total a configuracoes"
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
+-- Horários de agendamento (gestor edita; visitantes consultam ativos)
+drop policy if exists "Gestor: acesso total a horarios_agendamento" on public.horarios_agendamento;
+create policy "Gestor: acesso total a horarios_agendamento"
+  on public.horarios_agendamento for all
+  using (auth.role() = 'authenticated')
+  with check (auth.role() = 'authenticated');
+
+drop policy if exists "Todos: leitura de horarios_agendamento" on public.horarios_agendamento;
+create policy "Todos: leitura de horarios_agendamento"
+  on public.horarios_agendamento for select
+  using (true);
+
 -- Exercícios base (somente leitura para todos)
 create policy "Todos: leitura de exercicios_base"
   on public.exercicios_base for select
   using (true);
 
 -- ---------------------------------------------------------------------
--- Política: Portal do Aluno — cada aluno lê/grava apenas seus próprios dados
--- Usa o email do auth.users para vincular ao aluno (via cpf ou telefone)
+-- Política: Portal do Aluno
+-- A leitura e autenticação da tabela `alunos` para `anon` ocorrem
+-- exclusivamente via RPCs SECURITY DEFINER (`autenticar_aluno`,
+-- `atualizar_perfil_aluno`, `registrar_pagamento_aluno`), sem expor
+-- a lista de alunos nem os PINs no front-end.
 -- ---------------------------------------------------------------------
-
--- Portal: Alunos podem ler apenas seu próprio registro
-create policy "Aluno: leitura propria"
-  on public.alunos for select
-  using (
-    auth.role() = 'anon' AND
-    (
-      -- Permite leitura para o portal (login por CPF/telefone)
-      -- O portal busca todos os alunos para encontrar o match
-      -- Em produção, use uma view ou edge function para restringir
-      true
-    )
-  );
+drop policy if exists "Aluno: leitura propria" on public.alunos;
+drop policy if exists "Aluno: atualizar perfil" on public.alunos;
 
 -- Portal: Alunos podem inserir checkins
 create policy "Aluno: inserir checkin"
@@ -458,12 +813,6 @@ create policy "Aluno: ler pagamentos"
 -- Portal: Alunos podem inserir pagamentos (auto-registro)
 create policy "Aluno: inserir pagamento"
   on public.pagamentos for insert
-  with check (auth.role() = 'anon');
-
--- Portal: Alunos podem atualizar próprio registro (perfil)
-create policy "Aluno: atualizar perfil"
-  on public.alunos for update
-  using (auth.role() = 'anon')
   with check (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler sua avaliação

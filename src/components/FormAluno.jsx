@@ -2,7 +2,7 @@
 // Formulário de cadastro/edição de aluno (usado em Alunos e Financeiro)
 // =====================================================================
 import { useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { Button, Input, Label, Select } from './ui'
 import { paraInputDate } from '../utils/format'
 
@@ -32,6 +32,12 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
   const [mostrarPin, setMostrarPin] = useState(false)
 
   const set = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }))
+
+  const gerarPinAleatorio = () => {
+    const novo = String(Math.floor(100000 + Math.random() * 900000))
+    set('pin', novo)
+    setMostrarPin(true)
+  }
 
   const validar = () => {
     const e = {}
@@ -111,7 +117,18 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
           {campoErro('plano_valor')}
         </div>
         <div>
-          <Label>PIN do Portal do Aluno (4 a 6 dígitos)</Label>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <Label className="mb-0">PIN do Portal do Aluno (4 a 6 dígitos)</Label>
+            <button
+              type="button"
+              onClick={gerarPinAleatorio}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-primary-600 transition hover:bg-primary-50 dark:text-primary-400 dark:hover:bg-primary-950"
+              title="Gerar PIN aleatório de 6 dígitos"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Gerar PIN
+            </button>
+          </div>
           <div className="relative">
             <Input
               type={mostrarPin ? 'text' : 'password'}

@@ -3,7 +3,7 @@
 // O formulário de captura de leads agora grava no SUPABASE (tabela
 // "leads") — mesma instância do sistema — em vez do Firestore.
 // =====================================================================
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Dumbbell,
   Flame,
@@ -27,17 +27,25 @@ import {
   Clapperboard,
   CalendarDays,
   Clock,
-  Loader2
+  Loader2,
+  Activity,
+  Lock
 } from 'lucide-react'
-import { useLeads } from '../hooks/useLeads'
+import { useAgendaSite } from '../hooks/useAgendaSite'
 import { useToast } from '../components/Toast'
 import { useApp } from '../context/AppContext'
+import { OBJETIVOS_AGENDAMENTO, TURNOS } from '../utils/leads'
 import { abrirWhatsApp, linkWhatsApp } from '../utils/whatsapp'
 import { dataParaInput } from '../utils/format'
 import fundoAcademia from '../assets/fundo.png'
 import logoAcademia from '../assets/logo.png'
 
-const HORARIOS = ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00']
+const ICONES_OBJETIVO = {
+  Emagrecimento: Flame,
+  Hipertrofia: Dumbbell,
+  'Saúde & Postura': HeartPulse,
+  Condicionamento: Activity
+}
 
 const NAV = [
   { id: 'modalidades', rotulo: 'Modalidades' },
@@ -61,7 +69,9 @@ function Estrelas() {
 }
 
 export default function SiteInstitucional() {
-  const { criar } = useLeads()
+  const { carregarDisponibilidade, agendarAula } = useAgendaSite({
+    carregarAoIniciar: false
+  })
   const { toast } = useToast()
   const { config } = useApp()
   const nomeAcademia = config.nome_academia || 'Academia Corpo e Ação'
@@ -175,25 +185,60 @@ export default function SiteInstitucional() {
     })
   }, [nomeAcademia])
 
+  const hoje = dataParaInput(new Date())
+
   const [menuAberto, setMenuAberto] = useState(false)
   const [modalLead, setModalLead] = useState(false)
   const [confirmacaoLead, setConfirmacaoLead] = useState(null)
   const [salvando, setSalvando] = useState(false)
   const [nome, setNome] = useState('')
   const [telefone, setTelefone] = useState('')
-  const [data, setData] = useState('')
+  const [objetivo, setObjetivo] = useState('')
+  const [data, setData] = useState(hoje)
+  const [turno, setTurno] = useState('Manhã')
   const [horario, setHorario] = useState('')
+  const [observacaoSaude, setObservacaoSaude] = useState('')
+  const [consentimentoLgpd, setConsentimentoLgpd] = useState(false)
+  const [disponibilidade, setDisponibilidade] = useState([])
+  const [carregandoVagas, setCarregandoVagas] = useState(false)
 
   const [altura, setAltura] = useState(175)
   const [peso, setPeso] = useState(80)
   const [idade, setIdade] = useState(30)
   const [resultadoImc, setResultadoImc] = useState(null)
 
-  const hoje = dataParaInput(new Date())
+  const atualizarVagas = useCallback(
+    async (dataAlvo) => {
+      if (!dataAlvo) {
+        setDisponibilidade([])
+        return
+      }
+      setCarregandoVagas(true)
+      try {
+        const lista = await carregarDisponibilidade(dataAlvo)
+        setDisponibilidade(lista)
+      } finally {
+        setCarregandoVagas(false)
+      }
+    },
+    [carregarDisponibilidade]
+  )
+
+  useEffect(() => {
+    if (modalLead && !confirmacaoLead && data) {
+      atualizarVagas(data)
+    }
+  }, [modalLead, confirmacaoLead, data, atualizarVagas])
+
+  const horariosDoTurno = useMemo(
+    () => disponibilidade.filter((s) => s.turno === turno),
+    [disponibilidade, turno]
+  )
 
   const abrirLead = () => {
     setMenuAberto(false)
     setConfirmacaoLead(null)
+    setData((prev) => prev || hoje)
     setModalLead(true)
   }
 
@@ -207,39 +252,61 @@ export default function SiteInstitucional() {
     evento.preventDefault()
     const nomeLimpo = nome.trim()
     const telefoneLimpo = telefone.trim()
-    if (!nomeLimpo) return toast('Informe seu nome', 'aviso')
-    if (!telefoneLimpo) return toast('Informe seu WhatsApp', 'aviso')
+    const obsLimpa = observacaoSaude.trim()
+
+    if (!nomeLimpo) return toast('Informe seu nome completo', 'aviso')
+    if (!telefoneLimpo) return toast('Informe seu WhatsApp com DDD', 'aviso')
+    if (!objetivo) return toast('Selecione seu principal objetivo', 'aviso')
+    if (!data) return toast('Selecione a data de preferência', 'aviso')
+    if (!horario) return toast('Escolha um horário disponível no turno', 'aviso')
+    if (!consentimentoLgpd) {
+      return toast('Aceite o consentimento de privacidade (LGPD) para continuar', 'aviso')
+    }
 
     setSalvando(true)
-    const r = await criar({
+    const r = await agendarAula({
       nome: nomeLimpo,
       telefone: telefoneLimpo,
-      origem: 'Site Institucional',
-      stage: data ? 'agendamento' : 'novo',
-      data_preferida: data || null,
-      horario_preferido: horario || null
+      objetivo,
+      data_agendada: data,
+      horario,
+      observacao_saude: obsLimpa || null,
+      consentimento_lgpd: true
     })
     setSalvando(false)
-    if (r.erro) return toast(`Erro ao salvar lead: ${r.erro}`, 'erro')
 
-    const mensagem = `Olá! Vim pelo site do ${nomeAcademia} e quero agendar minha aula experimental${
-      data ? ` para ${data.split('-').reverse().join('/')}${horario ? ` às ${horario}` : ''}` : ''
-    }. 💪`
+    if (r.erro) {
+      toast(r.erro, 'erro')
+      setHorario('')
+      await atualizarVagas(data)
+      return
+    }
+
+    const dataBr = data.split('-').reverse().join('/')
+    const partes = [
+      `Olá! Vim pelo site da *${nomeAcademia}* e agendei minha aula/avaliação para *${dataBr}* às *${horario}*.`,
+      `• Objetivo: *${objetivo}*`,
+      obsLimpa ? `• Observação/Saúde: ${obsLimpa}` : null
+    ].filter(Boolean)
+    const mensagem = `${partes.join('\n')}\n💪`
     const linkWa = linkWhatsApp(telefoneLimpo, mensagem)
 
-    // Exibe confirmação dentro do modal antes de tentar abrir o WhatsApp,
-    // garantindo feedback mesmo que o envio externo não seja concluído.
     setConfirmacaoLead({
       nome: nomeLimpo,
+      objetivo,
       data,
       horario,
+      observacaoSaude: obsLimpa,
       linkWa
     })
     setNome('')
     setTelefone('')
-    setData('')
+    setObjetivo('')
     setHorario('')
-    toast(data ? 'Aula experimental agendada!' : 'Recebemos seus dados!')
+    setObservacaoSaude('')
+    setConsentimentoLgpd(false)
+    toast('Aula / avaliação agendada com sucesso!')
+    await atualizarVagas(data)
 
     abrirWhatsApp(telefoneLimpo, mensagem)
   }
@@ -759,20 +826,20 @@ export default function SiteInstitucional() {
         <MessageCircle className="h-7 w-7" />
       </button>
 
-      {/* ---------- Modal de lead ---------- */}
+      {/* ---------- Modal Agendar Aula / Avaliação ---------- */}
       {modalLead && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
           onClick={fecharModalLead}
         >
           <div
-            className="w-full max-w-md overflow-hidden rounded-2xl border border-gray-800 bg-[#111]"
+            className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-gray-800 bg-[#111]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-gray-800 px-6 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-gray-800 px-6 py-4">
               <h3 className="text-lg font-bold text-white">
                 <CalendarDays className="mr-2 inline h-5 w-5 text-emerald-400" />
-                {confirmacaoLead ? 'Agendamento Registrado' : 'Agende sua Aula Experimental'}
+                {confirmacaoLead ? 'Agendamento Registrado' : 'Agendar Aula / Avaliação'}
               </h3>
               <button
                 onClick={fecharModalLead}
@@ -785,29 +852,34 @@ export default function SiteInstitucional() {
             </div>
 
             {confirmacaoLead ? (
-              <div className="space-y-4 px-6 py-6 text-center">
+              <div className="space-y-4 overflow-y-auto px-6 py-6 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
                   <CheckCircle2 className="h-8 w-8" />
                 </div>
                 <div>
                   <h4 className="text-lg font-extrabold text-white">
-                    {confirmacaoLead.data
-                      ? 'Aula experimental agendada!'
-                      : 'Solicitação confirmada!'}
+                    Aula / avaliação agendada!
                   </h4>
                   <p className="mt-1.5 text-sm text-gray-300">
-                    Obrigado, <strong>{confirmacaoLead.nome}</strong>! Seus dados já foram
-                    salvos com nossa equipe.
+                    Obrigado, <strong>{confirmacaoLead.nome}</strong>! Sua vaga já está
+                    reservada no sistema da academia.
                   </p>
                 </div>
 
-                {confirmacaoLead.data && (
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-300">
-                    <CalendarDays className="h-4 w-4" />
-                    {confirmacaoLead.data.split('-').reverse().join('/')}
-                    {confirmacaoLead.horario ? ` às ${confirmacaoLead.horario}` : ''}
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {confirmacaoLead.data && (
+                    <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm font-semibold text-emerald-300">
+                      <CalendarDays className="h-4 w-4" />
+                      {confirmacaoLead.data.split('-').reverse().join('/')}
+                      {confirmacaoLead.horario ? ` às ${confirmacaoLead.horario}` : ''}
+                    </span>
+                  )}
+                  {confirmacaoLead.objetivo && (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl border border-gray-700 bg-gray-800/70 px-3 py-2 text-xs font-semibold text-gray-200">
+                      {confirmacaoLead.objetivo}
+                    </span>
+                  )}
+                </div>
 
                 <p className="text-xs text-gray-400">
                   Mesmo se você não concluir o envio no WhatsApp, seu cadastro já está
@@ -836,69 +908,216 @@ export default function SiteInstitucional() {
                 </div>
               </div>
             ) : (
-              <form onSubmit={enviarLead} className="space-y-4 px-6 py-5">
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                    Seu nome completo
-                  </label>
-                  <input
-                    type="text"
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    placeholder="Nome"
-                    className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                    WhatsApp com DDD
-                  </label>
-                  <input
-                    type="tel"
-                    value={telefone}
-                    onChange={(e) => setTelefone(e.target.value)}
-                    placeholder="(00) 00000-0000"
-                    className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                    Data preferida (opcional)
-                  </label>
-                  <input
-                    type="date"
-                    value={data}
-                    min={hoje}
-                    onChange={(e) => setData(e.target.value)}
-                    className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-4 py-2.5 text-white outline-none transition [color-scheme:dark] focus:border-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
-                    Melhor horário (opcional)
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {HORARIOS.map((h) => (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => setHorario((prev) => (prev === h ? '' : h))}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
-                          horario === h
-                            ? 'border-emerald-500 bg-emerald-500 text-white'
-                            : 'border-gray-700 text-gray-400 hover:border-emerald-500/60 hover:text-emerald-300'
-                        }`}
-                      >
-                        {h}
-                      </button>
-                    ))}
+              <form onSubmit={enviarLead} className="space-y-4 overflow-y-auto px-6 py-5">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                      Seu Nome Completo *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={nome}
+                      onChange={(e) => setNome(e.target.value)}
+                      placeholder="Ex.: Maria Oliveira"
+                      className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-3.5 py-2.5 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                      WhatsApp (com DDD) *
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      inputMode="tel"
+                      value={telefone}
+                      onChange={(e) => setTelefone(e.target.value)}
+                      placeholder="(18) 99999-9999"
+                      className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-3.5 py-2.5 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
+                    />
                   </div>
                 </div>
 
+                {/* Seletor visual 2x2 de objetivo */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                    Qual é o seu principal objetivo? *
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {OBJETIVOS_AGENDAMENTO.map((obj) => {
+                      const Icone = ICONES_OBJETIVO[obj.valor] || Dumbbell
+                      const ativo = objetivo === obj.valor
+                      return (
+                        <button
+                          key={obj.valor}
+                          type="button"
+                          onClick={() => setObjetivo(obj.valor)}
+                          className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition ${
+                            ativo
+                              ? 'border-emerald-500 bg-emerald-500/15 text-white ring-1 ring-emerald-500/50'
+                              : 'border-gray-800 bg-[#1a1a1a] text-gray-300 hover:border-gray-700'
+                          }`}
+                        >
+                          <Icone
+                            className={`mt-0.5 h-4 w-4 shrink-0 ${
+                              ativo ? 'text-emerald-400' : 'text-gray-400'
+                            }`}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold leading-tight">{obj.titulo}</p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-gray-400">
+                              {obj.subtitulo}
+                            </p>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Data de preferência + Turno preferido */}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                      Data de Preferência *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={data}
+                      min={hoje}
+                      onChange={(e) => {
+                        setData(e.target.value)
+                        setHorario('')
+                      }}
+                      className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-3.5 py-2.5 text-sm text-white outline-none transition [color-scheme:dark] focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                      Turno Preferido *
+                    </label>
+                    <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-gray-800 bg-[#1a1a1a] p-1">
+                      {TURNOS.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => {
+                            setTurno(t)
+                            setHorario('')
+                          }}
+                          className={`rounded-lg py-2 text-xs font-bold transition ${
+                            turno === t
+                              ? 'bg-emerald-500 text-white shadow'
+                              : 'text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Horários disponíveis no turno */}
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-medium text-gray-400">
+                      Horários Disponíveis ({turno}) *
+                    </label>
+                    {carregandoVagas && (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                        <Loader2 className="h-3 w-3 animate-spin" /> Atualizando vagas...
+                      </span>
+                    )}
+                  </div>
+
+                  {horariosDoTurno.length === 0 ? (
+                    <p className="rounded-xl border border-dashed border-gray-800 px-4 py-3 text-center text-xs text-gray-400">
+                      Nenhum horário ativo neste turno. Selecione outro turno acima.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {horariosDoTurno.map((slot) => {
+                        const lotado = slot.vagas_restantes <= 0
+                        const selecionado = horario === slot.hora
+                        return (
+                          <button
+                            key={slot.hora}
+                            type="button"
+                            disabled={lotado}
+                            onClick={() => setHorario(slot.hora)}
+                            className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2 text-xs transition ${
+                              lotado
+                                ? 'cursor-not-allowed border-gray-800 bg-zinc-900/70 text-gray-600'
+                                : selecionado
+                                  ? 'border-emerald-400 bg-emerald-500 text-white shadow-lg shadow-emerald-500/20'
+                                  : 'border-gray-700 bg-[#1a1a1a] text-gray-200 hover:border-emerald-500/60 hover:text-emerald-300'
+                            }`}
+                          >
+                            <span className="flex items-center gap-1 font-mono text-sm font-bold">
+                              {lotado && <Lock className="h-3 w-3" />}
+                              {slot.hora}
+                            </span>
+                            <span
+                              className={`mt-0.5 text-[10px] font-semibold ${
+                                lotado
+                                  ? 'text-red-400/80'
+                                  : selecionado
+                                    ? 'text-emerald-50'
+                                    : 'text-emerald-400'
+                              }`}
+                            >
+                              {lotado
+                                ? slot.max_vagas === 1
+                                  ? 'Reservado'
+                                  : 'Lotado'
+                                : slot.max_vagas > 1
+                                  ? `${slot.vagas_restantes} ${
+                                      slot.vagas_restantes === 1 ? 'vaga' : 'vagas'
+                                    }`
+                                  : 'Disponível'}
+                            </span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Observação de saúde */}
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-gray-400">
+                    Alguma lesão, condição ou observação? (Opcional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={observacaoSaude}
+                    onChange={(e) => setObservacaoSaude(e.target.value)}
+                    placeholder="Ex.: dor no joelho, lombalgia, iniciante..."
+                    className="w-full rounded-xl border border-gray-700 bg-[#1a1a1a] px-3.5 py-2 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-emerald-500"
+                  />
+                </div>
+
+                {/* Consentimento LGPD */}
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-gray-800 bg-[#161616] p-3 text-xs text-gray-300">
+                  <input
+                    type="checkbox"
+                    checked={consentimentoLgpd}
+                    onChange={(e) => setConsentimentoLgpd(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-600 bg-gray-800 accent-emerald-500"
+                  />
+                  <span>
+                    Concordo com o tratamento dos meus dados para agendamento da aula /
+                    avaliação e contato pela equipe da academia (LGPD). *
+                  </span>
+                </label>
+
                 <button
                   type="submit"
-                  disabled={salvando}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-bold text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 disabled:opacity-60"
+                  disabled={salvando || !consentimentoLgpd}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-3 font-bold text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {salvando ? (
                     <Loader2 className="h-5 w-5 animate-spin" />

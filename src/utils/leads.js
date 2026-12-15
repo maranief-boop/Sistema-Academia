@@ -40,6 +40,62 @@ export const STAGES = {
 
 export const STAGES_ORDER = ['novo', 'atendimento', 'agendamento', 'convertido']
 
+export const TURNOS = ['Manhã', 'Tarde', 'Noite']
+
+export const OBJETIVOS_AGENDAMENTO = [
+  {
+    valor: 'Emagrecimento',
+    titulo: 'Emagrecimento',
+    subtitulo: 'Perder gordura & secar'
+  },
+  {
+    valor: 'Hipertrofia',
+    titulo: 'Hipertrofia',
+    subtitulo: 'Ganho de massa muscular'
+  },
+  {
+    valor: 'Saúde & Postura',
+    titulo: 'Saúde & Postura',
+    subtitulo: 'Qualidade de vida & sem dores'
+  },
+  {
+    valor: 'Condicionamento',
+    titulo: 'Condicionamento',
+    subtitulo: 'Resistência & performance'
+  }
+]
+
+const STATUS_ATIVOS_AGENDAMENTO = new Set([
+  'novo',
+  'atendimento',
+  'em_atendimento',
+  'agendamento',
+  'experimental',
+  'confirmado'
+])
+
+// Normaliza hora ("09:00:00" ou "09:00") para "HH:MM"
+export function formatarHorario(valor) {
+  const texto = String(valor || '').trim()
+  const match = texto.match(/^(\d{2}:\d{2})/)
+  return match ? match[1] : ''
+}
+
+export function dataAgendamentoLead(lead) {
+  return String(lead?.data_agendada || lead?.data_preferida || '').slice(0, 10)
+}
+
+export function horarioAgendamentoLead(lead) {
+  return formatarHorario(lead?.horario || lead?.horario_preferido)
+}
+
+export function isAgendamentoAtivo(lead) {
+  if (!lead || !dataAgendamentoLead(lead)) return false
+  if (lead.stage === 'cancelado' || lead.status === 'cancelado') return false
+  const st = lead.status || lead.stage || 'novo'
+  return STATUS_ATIVOS_AGENDAMENTO.has(st)
+}
+
 export const STAGE_LABELS = STAGES_ORDER.reduce((acc, s) => {
   acc[s] = STAGES[s].curto
   return acc
@@ -154,7 +210,10 @@ export function baixarCSV(leads) {
     'Telefone',
     'Origem',
     'Estágio',
-    'Data preferida',
+    'Status',
+    'Objetivo',
+    'Observação saúde',
+    'Data agendada',
     'Horário',
     'Notas',
     'Capturado em'
@@ -165,8 +224,11 @@ export function baixarCSV(leads) {
       l?.telefone || '',
       l?.origem || '',
       STAGE_LABELS[l?.stage] || l?.stage || '',
-      l?.data_preferida || '',
-      l?.horario_preferido || '',
+      l?.status || '',
+      l?.objetivo || '',
+      l?.observacao_saude || '',
+      dataAgendamentoLead(l),
+      horarioAgendamentoLead(l),
       l?.notas || '',
       l?.data_captura || ''
     ]

@@ -15,7 +15,9 @@ import {
   UserPlus,
   Headset,
   CheckCircle2,
-  CalendarDays
+  CalendarDays,
+  Target,
+  AlertTriangle
 } from 'lucide-react'
 import { useLeads } from '../hooks/useLeads'
 import { useAlunos } from '../hooks/useAlunos'
@@ -33,13 +35,22 @@ import {
 import {
   STAGES,
   STAGES_ORDER,
+  OBJETIVOS_AGENDAMENTO,
   getPeriodStart,
   formatarCaptura,
   construirSerie,
   construirDoughnut,
   dataReferenciaLead,
+  dataAgendamentoLead,
+  horarioAgendamentoLead,
   baixarCSV
 } from '../utils/leads'
+
+function normalizarStageKanban(stage) {
+  if (stage === 'em_atendimento') return 'atendimento'
+  if (stage === 'experimental' || stage === 'confirmado') return 'agendamento'
+  return stage || 'novo'
+}
 import { linkWhatsApp } from '../utils/whatsapp'
 
 const PERIODOS = [
@@ -78,7 +89,11 @@ function CardMetrica({ rotulo, valor, cor, icone: Icone, sufixo }) {
 
 function CardLead({ lead, arrastando, onDragStart, onEdit, onDelete, onMover }) {
   if (!lead) return null
-  const st = STAGES[lead?.stage] || STAGES.novo
+  const stageKanban = normalizarStageKanban(lead?.stage)
+  const st = STAGES[stageKanban] || STAGES.novo
+  const dataAg = dataAgendamentoLead(lead)
+  const horaAg = horarioAgendamentoLead(lead)
+  const cancelado = lead?.status === 'cancelado' || lead?.stage === 'cancelado'
   const wa = linkWhatsApp(
     lead?.telefone,
     `Olá, ${lead?.nome}! Aqui é da academia. Tudo bem? 😄`
@@ -101,20 +116,42 @@ function CardLead({ lead, arrastando, onDragStart, onEdit, onDelete, onMover }) 
           {lead?.nome || 'Sem nome'}
         </p>
         <span
-          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${st.chip}`}
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+            cancelado ? 'bg-red-500/15 text-red-400' : st.chip
+          }`}
         >
-          {st.curto}
+          {cancelado ? 'Cancelado' : lead?.status === 'confirmado' ? 'Confirmado' : st.curto}
         </span>
       </div>
 
       <p className="mt-1 truncate text-xs text-zinc-500 dark:text-zinc-400">
         {lead?.telefone || 'Sem telefone'}
-        {lead?.data_preferida
-          ? ` · ${lead.data_preferida.slice(0, 10).split('-').reverse().slice(0, 2).join('/')}${
-              lead.horario_preferido ? ` ${lead.horario_preferido}` : ''
+        {dataAg
+          ? ` · ${dataAg.split('-').reverse().slice(0, 2).join('/')}${
+              horaAg ? ` ${horaAg}` : ''
             }`
           : ''}
       </p>
+
+      {(lead?.objetivo || lead?.observacao_saude) && (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {lead?.objetivo && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <Target className="h-3 w-3 shrink-0" />
+              {lead.objetivo}
+            </span>
+          )}
+          {lead?.observacao_saude && (
+            <span
+              className="inline-flex max-w-full items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300"
+              title={`Lesão / Observação: ${lead.observacao_saude}`}
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0 text-amber-500" />
+              <span className="truncate">{lead.observacao_saude}</span>
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="mt-2 flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[10px] text-zinc-400">
@@ -155,7 +192,7 @@ function CardLead({ lead, arrastando, onDragStart, onEdit, onDelete, onMover }) 
       </div>
 
       <div className="mt-2 flex flex-wrap gap-1">
-        {STAGES_ORDER.filter((s) => s !== (lead?.stage || 'novo')).map((s) => (
+        {STAGES_ORDER.filter((s) => s !== stageKanban).map((s) => (
           <button
             key={s}
             onClick={() => onMover(lead?.id, s)}
@@ -192,7 +229,7 @@ export default function Crm() {
 
   const metricas = useMemo(() => {
     const porStage = STAGES_ORDER.reduce((acc, s) => {
-      acc[s] = filtradas.filter((l) => l && (l.stage || 'novo') === s).length
+      acc[s] = filtradas.filter((l) => l && normalizarStageKanban(l.stage) === s).length
       return acc
     }, {})
     return { total: filtradas.length, ...porStage }
@@ -234,7 +271,13 @@ export default function Crm() {
   }
 
   const moverLead = async (id, stage) => {
-    const r = await atualizar(id, { stage })
+    const status =
+      stage === 'atendimento'
+        ? 'em_atendimento'
+        : stage === 'agendamento'
+          ? 'experimental'
+          : stage
+    const r = await atualizar(id, { stage, status })
     if (r.erro) {
       toast(`Erro ao mover lead: ${r.erro}`, 'erro')
       return
@@ -261,13 +304,17 @@ export default function Crm() {
   const salvar = async (evento) => {
     evento.preventDefault()
     const fd = new FormData(evento.currentTarget)
+    const stage = fd.get('stage')
     const payload = {
       nome: fd.get('nome'),
       telefone: fd.get('telefone'),
       origem: fd.get('origem'),
-      stage: fd.get('stage'),
-      data_preferida: fd.get('data_preferida') || null,
-      horario_preferido: fd.get('horario_preferido') || null,
+      stage,
+      status: fd.get('status') || (stage === 'atendimento' ? 'em_atendimento' : stage === 'agendamento' ? 'experimental' : stage),
+      objetivo: fd.get('objetivo') || null,
+      observacao_saude: fd.get('observacao_saude') || null,
+      data_agendada: fd.get('data_preferida') || null,
+      horario: fd.get('horario_preferido') || null,
       notas: fd.get('notas')
     }
     if (!payload.nome) return toast('Informe o nome do lead', 'aviso')
@@ -501,12 +548,12 @@ export default function Crm() {
                   </h3>
                 </div>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${STAGES[stage].chip}`}>
-                  {filtradas.filter((l) => l && (l.stage || 'novo') === stage).length}
+                  {filtradas.filter((l) => l && normalizarStageKanban(l.stage) === stage).length}
                 </span>
               </div>
               <div className="min-h-[180px] space-y-3">
                 {filtradas
-                  .filter((l) => l && (l.stage || 'novo') === stage)
+                  .filter((l) => l && normalizarStageKanban(l.stage) === stage)
                   .map((lead) => (
                     <CardLead
                       key={lead.id}
@@ -559,33 +606,74 @@ export default function Crm() {
               />
             </div>
           </div>
-          <div>
-            <Label>Estágio</Label>
-            <Select name="stage" defaultValue={modal === 'novo' ? 'novo' : modal?.stage}>
-              {STAGES_ORDER.map((s) => (
-                <option key={s} value={s}>
-                  {STAGES[s].rotulo}
-                </option>
-              ))}
-            </Select>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label>Estágio</Label>
+              <Select
+                name="stage"
+                defaultValue={modal === 'novo' ? 'novo' : normalizarStageKanban(modal?.stage)}
+              >
+                {STAGES_ORDER.map((s) => (
+                  <option key={s} value={s}>
+                    {STAGES[s].rotulo}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Status do agendamento</Label>
+              <Select
+                name="status"
+                defaultValue={modal === 'novo' ? 'novo' : modal?.status || 'novo'}
+              >
+                <option value="novo">Novo</option>
+                <option value="em_atendimento">Em atendimento</option>
+                <option value="experimental">Experimental</option>
+                <option value="confirmado">Confirmado</option>
+                <option value="convertido">Matriculado</option>
+                <option value="cancelado">Cancelado (libera vaga)</option>
+              </Select>
+            </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label>Data preferida (agendamento)</Label>
+              <Label>Objetivo</Label>
+              <Select
+                name="objetivo"
+                defaultValue={modal === 'novo' ? '' : modal?.objetivo || ''}
+              >
+                <option value="">Não informado</option>
+                {OBJETIVOS_AGENDAMENTO.map((o) => (
+                  <option key={o.valor} value={o.valor}>
+                    {o.titulo}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>Lesão / observação de saúde</Label>
+              <Input
+                name="observacao_saude"
+                defaultValue={modal === 'novo' ? '' : modal?.observacao_saude || ''}
+                placeholder="Ex.: dor no joelho, lombalgia..."
+              />
+            </div>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label>Data agendada</Label>
               <Input
                 type="date"
                 name="data_preferida"
-                defaultValue={
-                  modal === 'novo' ? '' : (modal?.data_preferida || '').slice(0, 10)
-                }
+                defaultValue={modal === 'novo' ? '' : dataAgendamentoLead(modal)}
               />
             </div>
             <div>
-              <Label>Horário preferido</Label>
+              <Label>Horário (HH:MM)</Label>
               <Input
                 type="time"
                 name="horario_preferido"
-                defaultValue={modal === 'novo' ? '' : modal?.horario_preferido || ''}
+                defaultValue={modal === 'novo' ? '' : horarioAgendamentoLead(modal)}
               />
             </div>
           </div>

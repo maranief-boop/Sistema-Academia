@@ -11,12 +11,21 @@ import {
   Trash2,
   CalendarDays,
   ClipboardList,
-  Clock
+  Clock,
+  CheckCircle2,
+  XCircle,
+  AlertTriangle,
+  Target
 } from 'lucide-react'
 import { useLeads } from '../hooks/useLeads'
 import { useToast } from '../components/Toast'
 import { Button, Card, EstadoVazio, Spinner } from '../components/ui'
-import { STAGES } from '../utils/leads'
+import {
+  STAGES,
+  dataAgendamentoLead,
+  horarioAgendamentoLead,
+  isAgendamentoAtivo
+} from '../utils/leads'
 import { linkWhatsApp } from '../utils/whatsapp'
 import { dataParaInput } from '../utils/format'
 
@@ -37,7 +46,7 @@ const MESES = [
 ]
 
 export default function CrmAgenda() {
-  const { leads, carregando, remover } = useLeads()
+  const { leads, carregando, atualizar, remover } = useLeads()
   const { toast } = useToast()
   const hoje = new Date()
   const [ano, setAno] = useState(hoje.getFullYear())
@@ -47,8 +56,9 @@ export default function CrmAgenda() {
   const porData = useMemo(() => {
     const mapa = {}
     leads.filter(Boolean).forEach((l) => {
-      if (!l.data_preferida) return
-      const chave = l.data_preferida.slice(0, 10)
+      if (!isAgendamentoAtivo(l)) return
+      const chave = dataAgendamentoLead(l)
+      if (!chave) return
       if (!mapa[chave]) mapa[chave] = []
       mapa[chave].push(l)
     })
@@ -83,8 +93,8 @@ export default function CrmAgenda() {
   const agendamentosDia = useMemo(() => {
     const lista = porData[diaSelecionado] || []
     return [...lista].sort((a, b) => {
-      const ha = a?.horario_preferido || '99:99'
-      const hb = b?.horario_preferido || '99:99'
+      const ha = horarioAgendamentoLead(a) || '99:99'
+      const hb = horarioAgendamentoLead(b) || '99:99'
       return ha.localeCompare(hb)
     })
   }, [porData, diaSelecionado])
@@ -92,7 +102,7 @@ export default function CrmAgenda() {
   const horariosOcupados = useMemo(() => {
     const contagem = {}
     agendamentosDia.forEach((l) => {
-      const chave = l?.horario_preferido?.trim() || 'Sem horário'
+      const chave = horarioAgendamentoLead(l) || 'Sem horário'
       contagem[chave] = (contagem[chave] || 0) + 1
     })
     return Object.entries(contagem).sort(([a], [b]) => {
@@ -107,12 +117,27 @@ export default function CrmAgenda() {
     { day: '2-digit', month: 'long', year: 'numeric' }
   )
 
+  const confirmar = async (lead) => {
+    if (!lead) return
+    const r = await atualizar(lead.id, { status: 'confirmado', stage: 'agendamento' })
+    if (r.erro) toast(`Erro ao confirmar: ${r.erro}`, 'erro')
+    else toast(`Agendamento de ${lead.nome} confirmado!`)
+  }
+
+  const cancelar = async (lead) => {
+    if (!lead) return
+    if (!window.confirm(`Cancelar o agendamento de "${lead?.nome}" e liberar a vaga?`)) return
+    const r = await atualizar(lead.id, { status: 'cancelado', stage: 'atendimento' })
+    if (r.erro) toast(`Erro ao cancelar: ${r.erro}`, 'erro')
+    else toast('Agendamento cancelado — vaga liberada!')
+  }
+
   const excluir = async (lead) => {
     if (!lead) return
     if (!window.confirm(`Excluir o agendamento de "${lead?.nome}"?`)) return
     const r = await remover(lead.id)
     if (r.erro) toast(`Erro ao excluir: ${r.erro}`, 'erro')
-    else toast('Agendamento excluído')
+    else toast('Agendamento excluído — vaga liberada!')
   }
 
   return (
@@ -261,10 +286,11 @@ export default function CrmAgenda() {
 
                 <div className="space-y-2">
                 {agendamentosDia.map((lead) => {
-                  const st = STAGES[lead?.stage] || STAGES.novo
+                  const st = STAGES[lead?.stage] || STAGES.agendamento
+                  const horaFmt = horarioAgendamentoLead(lead)
                   const wa = linkWhatsApp(
                     lead.telefone,
-                    `Olá, ${lead.nome}! Confirmando sua aula experimental ${lead.horario_preferido ? `às ${lead.horario_preferido} ` : ''}em ${diaFormatado}. 💪`
+                    `Olá, ${lead.nome}! Confirmando sua aula experimental ${horaFmt ? `às ${horaFmt} ` : ''}em ${diaFormatado}. 💪`
                   )
                   return (
                     <div
@@ -272,24 +298,47 @@ export default function CrmAgenda() {
                       className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-800"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-bold text-zinc-900 dark:text-zinc-100">
                             {lead?.nome || 'Sem nome'}
                           </p>
                           <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${st.chip}`}
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              lead?.status === 'confirmado'
+                                ? 'bg-emerald-500/20 text-emerald-400'
+                                : st.chip
+                            }`}
                           >
-                            {st.curto}
+                            {lead?.status === 'confirmado' ? 'Confirmado' : st.curto}
                           </span>
+                          {lead?.objetivo && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                              <Target className="h-2.5 w-2.5" />
+                              {lead.objetivo}
+                            </span>
+                          )}
                         </div>
                         <p className="mt-0.5 truncate text-xs text-zinc-500">
                           {lead?.telefone || 'Sem telefone'}
-                          {lead?.horario_preferido
-                            ? ` · às ${lead.horario_preferido}`
-                            : ''}
+                          {horaFmt ? ` · às ${horaFmt}` : ''}
                         </p>
+                        {lead?.observacao_saude && (
+                          <p className="mt-1 flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400">
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                            <span>{lead.observacao_saude}</span>
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
+                        {lead?.status !== 'confirmado' && (
+                          <button
+                            onClick={() => confirmar(lead)}
+                            title="Confirmar agendamento"
+                            className="rounded-md p-2 text-emerald-500 transition hover:bg-emerald-500/10"
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                          </button>
+                        )}
                         {wa && (
                           <a
                             href={wa}
@@ -301,6 +350,13 @@ export default function CrmAgenda() {
                             <MessageCircle className="h-4 w-4" />
                           </a>
                         )}
+                        <button
+                          onClick={() => cancelar(lead)}
+                          title="Cancelar agendamento (libera a vaga)"
+                          className="rounded-md p-2 text-amber-500 transition hover:bg-amber-500/10"
+                        >
+                          <XCircle className="h-4 w-4" />
+                        </button>
                         <button
                           onClick={() => excluir(lead)}
                           title="Excluir"

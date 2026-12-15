@@ -115,9 +115,9 @@ function crc16Pix(payload: string): string {
   return crc.toString(16).toUpperCase().padStart(4, '0')
 }
 
-// Estilo "vidro fosco" premium usado nos cards principais
+// Estilo "vidro fosco" escuro premium usado nos cards principais
 const VIDRO =
-  'rounded-3xl border border-white/[0.08] bg-zinc-900/85 shadow-[0_8px_32px_rgba(0,0,0,0.45)] ring-1 ring-inset ring-white/[0.06] backdrop-blur-2xl'
+  'rounded-3xl border border-white/10 bg-zinc-950/90 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-white/[0.07] backdrop-blur-2xl'
 
 // Cabeçalho padrão dos cards: ícone em pílula + título
 function CardHeader({
@@ -170,7 +170,7 @@ function TileCard({
     <button
       type="button"
       onClick={onAbrir}
-      className="group flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-white/[0.08] p-3.5 text-left backdrop-blur-lg transition-all duration-300 hover:border-white/25 hover:bg-white/[0.12] active:scale-[0.97]"
+      className="group flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-zinc-950/80 p-3.5 text-left shadow-lg shadow-black/30 backdrop-blur-xl transition-all duration-300 hover:border-white/20 hover:bg-zinc-900/90 active:scale-[0.97]"
     >
       <div className="flex items-center justify-between">
         <span
@@ -178,14 +178,14 @@ function TileCard({
         >
           <Icone className="h-4 w-4" />
         </span>
-        <Maximize2 className="h-3.5 w-3.5 text-white/25 transition-all duration-300 group-hover:text-white/60" />
+        <Maximize2 className="h-3.5 w-3.5 text-white/35 transition-all duration-300 group-hover:text-white/70" />
       </div>
-      <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-white/50">
+      <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-white/70">
         {titulo}
       </p>
       {valor && <p className="text-sm font-extrabold leading-tight text-white">{valor}</p>}
       {subtitulo && (
-        <p className="text-[10px] leading-snug text-white/40">{subtitulo}</p>
+        <p className="text-[10px] leading-snug text-white/55">{subtitulo}</p>
       )}
     </button>
   )
@@ -207,11 +207,11 @@ function ModalExpandido({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-md sm:items-center sm:p-4"
       onClick={onFechar}
     >
       <div
-        className={`flex max-h-[92vh] w-full ${largura} flex-col overflow-hidden rounded-t-3xl border border-white/[0.08] bg-[#161616] shadow-[0_24px_64px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-white/[0.06] backdrop-blur-2xl sm:rounded-3xl`}
+        className={`flex max-h-[92vh] w-full ${largura} flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-zinc-950/95 shadow-[0_24px_64px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/[0.06] backdrop-blur-2xl sm:rounded-3xl`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -237,17 +237,17 @@ function ModalExpandido({
   )
 }
 
-// Fundo da academia + sobreposição escura em gradiente
+// Fundo da academia + sobreposição escura em gradiente para leitura fluida
 function FundoAcademia() {
   return (
     <>
       <div
-        className="fixed inset-0 -scale-105 bg-cover bg-center bg-no-repeat blur-[3px]"
+        className="fixed inset-0 -scale-105 bg-cover bg-center bg-no-repeat blur-[6px] brightness-75"
         style={{ backgroundImage: `url(${fundoAcademia})` }}
         aria-hidden
       />
       <div
-        className="fixed inset-0 bg-gradient-to-b from-black/80 via-black/70 to-black/90"
+        className="fixed inset-0 bg-gradient-to-b from-zinc-950/90 via-black/88 to-zinc-950/95"
         aria-hidden
       />
     </>
@@ -276,11 +276,24 @@ function LogoPulsante({ tamanho = 'h-24 w-24' }) {
   )
 }
 
+// Remove o campo `pin` antes de persistir a sessão no navegador
+function sanitizarAluno(a: any): Aluno {
+  if (!a || typeof a !== 'object') return a
+  const { pin: _omit, ...seguro } = a
+  return seguro as Aluno
+}
+
 // Restaura a sessão salva no localStorage (se houver)
 function lerSessao(): Sessao | null {
   try {
     const bruto = localStorage.getItem(CHAVE_SESSAO)
-    return bruto ? JSON.parse(bruto) : null
+    if (!bruto) return null
+    const parsed = JSON.parse(bruto)
+    if (!parsed?.aluno?.id) return null
+    return {
+      aluno: sanitizarAluno(parsed.aluno),
+      logadaEm: parsed.logadaEm || new Date().toISOString()
+    }
   } catch {
     return null
   }
@@ -503,7 +516,8 @@ export default function PortalAluno() {
       : { rotulo: 'Aberto', cor: 'amber' }
 
   // ===================================================================
-  // LOGIN — exige CPF + PIN (4 a 6 dígitos) na tabela "alunos" do Supabase
+  // LOGIN — exige CPF + PIN (4 a 6 dígitos) via RPC segura no Supabase
+  // (não expõe lista de alunos nem PINs para o cliente anônimo)
   // ===================================================================
   const entrar = async (ev: any) => {
     ev.preventDefault()
@@ -520,32 +534,64 @@ export default function PortalAluno() {
     setBuscando(true)
     setErro('')
     try {
-      const { data, error } = await supabase
-        .from('alunos')
-        .select('*')
-        .order('nome')
-      if (error) throw error
+      let alunoAutenticado: Aluno | null = null
 
-      const match = (data || []).find((a: Aluno) => {
-        const cpf = (a.cpf || '').replace(/\D/g, '')
-        return cpf.length === 11 && cpf === cpfDigitos
-      })
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        'autenticar_aluno',
+        { p_cpf: cpfDigitos, p_pin: pinDigitos }
+      )
 
-      const pinCadastrado = (match?.pin || '').replace(/\D/g, '')
-      const pinEsperado =
-        pinCadastrado.length >= 4 ? pinCadastrado : cpfDigitos.slice(0, 4)
+      if (!rpcError && rpcData) {
+        alunoAutenticado = sanitizarAluno(rpcData)
+      } else if (rpcError) {
+        const msg = String(rpcError.message || '')
+        const rpcAusente =
+          rpcError.code === 'PGRST202' ||
+          rpcError.code === '42883' ||
+          msg.includes('autenticar_aluno')
 
-      if (!match || pinDigitos !== pinEsperado) {
+        if (!rpcAusente) {
+          setErro(msg || 'CPF ou PIN inválidos.')
+          return
+        }
+
+        // Fallback caso a RPC ainda não tenha sido aplicada no banco
+        const { data, error } = await supabase
+          .from('alunos')
+          .select('*')
+          .order('nome')
+        if (error) throw error
+
+        const match = (data || []).find((a: Aluno) => {
+          const cpf = (a.cpf || '').replace(/\D/g, '')
+          return cpf.length === 11 && cpf === cpfDigitos
+        })
+
+        const pinCadastrado = (match?.pin || '').replace(/\D/g, '')
+        const pinEsperado =
+          pinCadastrado.length >= 4 ? pinCadastrado : cpfDigitos.slice(0, 4)
+
+        if (!match || pinDigitos !== pinEsperado) {
+          setErro('CPF ou PIN inválidos. Verifique os dados ou fale com a recepção.')
+          return
+        }
+        alunoAutenticado = sanitizarAluno(match)
+      }
+
+      if (!alunoAutenticado) {
         setErro('CPF ou PIN inválidos. Verifique os dados ou fale com a recepção.')
         return
       }
 
-      // Mantém a sessão ativa no localStorage para acesso rápido no celular
-      const nova: Sessao = { aluno: match, logadaEm: new Date().toISOString() }
+      // Mantém a sessão autenticada no localStorage (sem armazenar o PIN)
+      const nova: Sessao = {
+        aluno: alunoAutenticado,
+        logadaEm: new Date().toISOString()
+      }
       localStorage.setItem(CHAVE_SESSAO, JSON.stringify(nova))
       setSessao(nova)
       setPin('')
-      toast(`Bem-vindo(a), ${match.nome.split(' ')[0]}! 💪`)
+      toast(`Bem-vindo(a), ${alunoAutenticado.nome.split(' ')[0]}! 💪`)
     } catch (e: any) {
       setErro(e?.message || 'Erro ao acessar. Tente novamente.')
     } finally {
@@ -734,20 +780,42 @@ export default function PortalAluno() {
     }
     setSalvandoPerfil(true)
     try {
-      const atualizado = {
-        nome: perfilDados.nome.trim(),
-        telefone: perfilDados.telefone.trim(),
-        cpf: perfilDados.cpf.trim()
+      let atualizadoAluno: Aluno | null = null
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        'atualizar_perfil_aluno',
+        {
+          p_id: aluno.id,
+          p_cpf_atual: aluno.cpf || '',
+          p_nome: perfilDados.nome.trim(),
+          p_telefone: perfilDados.telefone.trim(),
+          p_novo_cpf: perfilDados.cpf.trim()
+        }
+      )
+      if (!rpcError && rpcData) {
+        atualizadoAluno = sanitizarAluno(rpcData)
+      } else if (rpcError) {
+        const msg = String(rpcError.message || '')
+        const rpcAusente =
+          rpcError.code === 'PGRST202' ||
+          rpcError.code === '42883' ||
+          msg.includes('atualizar_perfil_aluno')
+        if (!rpcAusente) throw rpcError
+
+        const { data, error } = await supabase
+          .from('alunos')
+          .update({
+            nome: perfilDados.nome.trim(),
+            telefone: perfilDados.telefone.trim(),
+            cpf: perfilDados.cpf.trim()
+          })
+          .eq('id', aluno.id)
+          .select('*')
+          .single()
+        if (error) throw error
+        atualizadoAluno = sanitizarAluno(data)
       }
-      const { data, error } = await supabase
-        .from('alunos')
-        .update(atualizado)
-        .eq('id', aluno.id)
-        .select('*')
-        .single()
-      if (error) throw error
       const nova: Sessao = {
-        aluno: data,
+        aluno: atualizadoAluno || aluno,
         logadaEm: sessao?.logadaEm || new Date().toISOString()
       }
       localStorage.setItem(CHAVE_SESSAO, JSON.stringify(nova))
@@ -798,30 +866,51 @@ export default function PortalAluno() {
   const registrarPagamento = async (forma: 'pix' | 'cartao') => {
     if (!aluno) return
     const hoje = dataParaInput()
-    const { error } = await supabase.from('pagamentos').insert({
-      aluno_id: aluno.id,
-      competencia: competenciaAtual,
-      valor: Number(aluno.plano_valor) || 0,
-      status: 'pago',
-      forma,
-      data_pagamento: new Date().toISOString()
-    })
-    if (error) throw new Error(error.message || 'Erro ao registrar o pagamento.')
-    const { error: erroAluno } = await supabase
-      .from('alunos')
-      .update({
-        status_pagamento: 'em_dia',
-        data_ultimo_pagamento: hoje,
-        forma_pagamento: forma === 'pix' ? 'Pix' : 'Cartão'
+    const { data: rpcData, error: rpcError } = await supabase.rpc(
+      'registrar_pagamento_aluno',
+      {
+        p_aluno_id: aluno.id,
+        p_cpf: aluno.cpf || '',
+        p_competencia: competenciaAtual,
+        p_valor: Number(aluno.plano_valor) || 0,
+        p_forma: forma
+      }
+    )
+
+    if (rpcError) {
+      const msg = String(rpcError.message || '')
+      const rpcAusente =
+        rpcError.code === 'PGRST202' ||
+        rpcError.code === '42883' ||
+        msg.includes('registrar_pagamento_aluno')
+      if (!rpcAusente) throw new Error(msg || 'Erro ao registrar o pagamento.')
+
+      const { error } = await supabase.from('pagamentos').insert({
+        aluno_id: aluno.id,
+        competencia: competenciaAtual,
+        valor: Number(aluno.plano_valor) || 0,
+        status: 'pago',
+        forma,
+        data_pagamento: new Date().toISOString()
       })
-      .eq('id', aluno.id)
-    if (erroAluno) throw new Error(erroAluno.message)
-    const novoAluno = {
-      ...aluno,
-      status_pagamento: 'em_dia',
-      data_ultimo_pagamento: hoje,
-      forma_pagamento: forma === 'pix' ? 'Pix' : 'Cartão'
+      if (error) throw new Error(error.message || 'Erro ao registrar o pagamento.')
+      const { error: erroAluno } = await supabase
+        .from('alunos')
+        .update({
+          status_pagamento: 'em_dia',
+          data_ultimo_pagamento: hoje,
+          forma_pagamento: forma === 'pix' ? 'Pix' : 'Cartão'
+        })
+        .eq('id', aluno.id)
+      if (erroAluno) throw new Error(erroAluno.message)
     }
+
+    const novoAluno = sanitizarAluno({
+      ...aluno,
+      status_pagamento: rpcData?.status_pagamento || 'em_dia',
+      data_ultimo_pagamento: rpcData?.data_ultimo_pagamento || hoje,
+      forma_pagamento: rpcData?.forma_pagamento || (forma === 'pix' ? 'Pix' : 'Cartão')
+    })
     const nova: Sessao = {
       aluno: novoAluno,
       logadaEm: sessao?.logadaEm || new Date().toISOString()
@@ -1276,7 +1365,7 @@ export default function PortalAluno() {
             <h1 className="text-2xl font-extrabold tracking-tight drop-shadow-md">
               {config.nome_academia}
             </h1>
-            <p className="mt-1 text-sm font-medium text-white/60">{SLOGAN}</p>
+            <p className="mt-1 text-sm font-medium text-white/75">{SLOGAN}</p>
           </div>
 
           {/* Formulário (vidro) */}
@@ -1285,12 +1374,12 @@ export default function PortalAluno() {
               <div>
                 <label
                   htmlFor="cpf-aluno"
-                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/60"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/75"
                 >
                   CPF
                 </label>
                 <div className="relative">
-                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
                   <input
                     id="cpf-aluno"
                     value={identificador}
@@ -1299,7 +1388,7 @@ export default function PortalAluno() {
                     inputMode="numeric"
                     autoComplete="username"
                     maxLength={14}
-                    className="w-full rounded-xl border border-white/15 bg-white/10 py-3 pl-9 pr-3 text-sm text-white outline-none transition backdrop-blur placeholder:text-white/40 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
+                    className="w-full rounded-xl border border-white/15 bg-zinc-950/75 py-3 pl-9 pr-3 text-sm text-white outline-none transition backdrop-blur placeholder:text-white/45 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
                   />
                 </div>
               </div>
@@ -1307,12 +1396,12 @@ export default function PortalAluno() {
               <div>
                 <label
                   htmlFor="pin-aluno"
-                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/60"
+                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/75"
                 >
                   PIN de acesso (4 a 6 dígitos)
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" />
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
                   <input
                     id="pin-aluno"
                     type={mostrarPin ? 'text' : 'password'}
@@ -1324,12 +1413,12 @@ export default function PortalAluno() {
                     inputMode="numeric"
                     autoComplete="current-password"
                     maxLength={6}
-                    className="w-full rounded-xl border border-white/15 bg-white/10 py-3 pl-9 pr-10 text-sm tracking-widest text-white outline-none transition backdrop-blur placeholder:tracking-normal placeholder:text-white/40 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
+                    className="w-full rounded-xl border border-white/15 bg-zinc-950/75 py-3 pl-9 pr-10 text-sm tracking-widest text-white outline-none transition backdrop-blur placeholder:tracking-normal placeholder:text-white/45 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
                   />
                   <button
                     type="button"
                     onClick={() => setMostrarPin((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-white/50 transition hover:text-white"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-white/60 transition hover:text-white"
                     aria-label={mostrarPin ? 'Ocultar PIN' : 'Mostrar PIN'}
                   >
                     {mostrarPin ? (
@@ -1363,7 +1452,7 @@ export default function PortalAluno() {
             </div>
           </form>
 
-          <p className="mt-4 text-center text-xs text-white/40">
+          <p className="mt-4 text-center text-xs text-white/60">
             Acesso exclusivo para alunos cadastrados · CPF + PIN.
           </p>
         </div>
@@ -1383,11 +1472,11 @@ export default function PortalAluno() {
         <header className="mx-auto w-full max-w-md px-5 pt-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-sm font-extrabold ring-1 ring-white/30">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-900/80 text-sm font-extrabold ring-1 ring-white/25">
                 {iniciais(aluno.nome)}
               </span>
               <div>
-                <p className="text-xs text-white/60">Bem-vindo(a),</p>
+                <p className="text-xs text-white/75">Bem-vindo(a),</p>
                 <p className="text-base font-extrabold leading-tight">
                   {aluno.nome.split(' ')[0]}
                 </p>
@@ -1395,7 +1484,7 @@ export default function PortalAluno() {
             </div>
             <button
               onClick={sair}
-              className="rounded-xl border border-white/15 bg-white/10 p-2.5 transition hover:bg-white/20"
+              className="rounded-xl border border-white/15 bg-zinc-950/75 p-2.5 transition hover:bg-zinc-900"
               title="Sair"
               aria-label="Sair"
             >
@@ -1410,7 +1499,7 @@ export default function PortalAluno() {
             <h1 className="text-2xl font-extrabold tracking-tight drop-shadow-md">
               {config.nome_academia}
             </h1>
-            <p className="mt-1 text-sm font-medium text-white/60">{SLOGAN}</p>
+            <p className="mt-1 text-sm font-medium text-white/75">{SLOGAN}</p>
           </div>
         </header>
 
@@ -1695,14 +1784,14 @@ export default function PortalAluno() {
                 )}
 
                 {/* -------- Ficha da semana toda -------- */}
-                <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-white/50">
+                <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-white/65">
                   Ficha da semana toda
                 </p>
 
                 {treinos.map((treino) => (
                   <div
                     key={treino.id}
-                    className={`overflow-hidden rounded-2xl border bg-gradient-to-b from-white/[0.11] to-white/[0.06] backdrop-blur-lg transition-all duration-300 hover:border-white/20 ${
+                    className={`overflow-hidden rounded-2xl border bg-gradient-to-b from-zinc-900/90 to-zinc-950/90 backdrop-blur-lg transition-all duration-300 hover:border-white/20 ${
                       treinoHoje?.id === treino.id
                         ? 'border-primary-500/40 ring-1 ring-inset ring-primary-500/30'
                         : 'border-white/10'
@@ -1724,7 +1813,7 @@ export default function PortalAluno() {
                             Treino {treino.dia_semana}
                           </p>
                           {treino.dias_semana && (
-                            <p className="text-[11px] text-white/50">
+                            <p className="text-[11px] text-white/65">
                               {treino.dias_semana}
                             </p>
                           )}

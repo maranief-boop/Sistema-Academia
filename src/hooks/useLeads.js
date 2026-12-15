@@ -4,6 +4,13 @@
 // =====================================================================
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { formatarHorario } from '../utils/leads'
+
+function statusPadraoParaStage(stage) {
+  if (stage === 'atendimento') return 'em_atendimento'
+  if (stage === 'agendamento') return 'experimental'
+  return stage || 'novo'
+}
 
 export function useLeads() {
   const [leads, setLeads] = useState([])
@@ -46,17 +53,26 @@ export function useLeads() {
 
   const criar = useCallback(
     async (dados) => {
+      const dataLimpa = (dados.data_agendada || dados.data_preferida || '').slice(0, 10) || null
+      const horaLimpa = formatarHorario(dados.horario || dados.horario_preferido) || null
+      const stage = dados.stage || (dataLimpa ? 'agendamento' : 'novo')
+      const payload = {
+        nome: dados.nome,
+        telefone: dados.telefone || null,
+        origem: dados.origem || 'Site Institucional',
+        stage,
+        status: dados.status || statusPadraoParaStage(stage),
+        objetivo: dados.objetivo || null,
+        observacao_saude: dados.observacao_saude || null,
+        notas: dados.notas || null,
+        data_preferida: dataLimpa,
+        data_agendada: dataLimpa,
+        horario_preferido: horaLimpa,
+        horario: horaLimpa
+      }
       const { data, error } = await supabase
         .from('leads')
-        .insert({
-          nome: dados.nome,
-          telefone: dados.telefone || null,
-          origem: dados.origem || 'Site Institucional',
-          stage: dados.stage || 'novo',
-          notas: dados.notas || null,
-          data_preferida: dados.data_preferida || null,
-          horario_preferido: dados.horario_preferido || null
-        })
+        .insert(payload)
         .select()
         .single()
       if (error) return { erro: error.message }
@@ -68,9 +84,22 @@ export function useLeads() {
   )
 
   const atualizar = useCallback(async (id, mudancas) => {
+    const payload = { ...mudancas }
+    if (payload.data_agendada !== undefined || payload.data_preferida !== undefined) {
+      const dataLimpa =
+        String(payload.data_agendada ?? payload.data_preferida ?? '').slice(0, 10) || null
+      payload.data_agendada = dataLimpa
+      payload.data_preferida = dataLimpa
+    }
+    if (payload.horario !== undefined || payload.horario_preferido !== undefined) {
+      const horaLimpa =
+        formatarHorario(payload.horario ?? payload.horario_preferido) || null
+      payload.horario = horaLimpa
+      payload.horario_preferido = horaLimpa
+    }
     const { data, error } = await supabase
       .from('leads')
-      .update(mudancas)
+      .update(payload)
       .eq('id', id)
       .select()
       .single()
