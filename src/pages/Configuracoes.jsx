@@ -1,8 +1,9 @@
 // =====================================================================
-// Configurações — Identidade Visual White-Label
-// Nome da academia, logotipo (URL) e cor primária aplicados em tempo real
+// Configurações — Identidade & Site Institucional + Agenda do Site & Capacidade
+// Conectado à tabela `configuracoes` (id = 1), bucket `site-assets` e
+// tabela `horarios_agendamento` no Supabase.
 // =====================================================================
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Building2,
   Image as ImageIcon,
@@ -15,16 +16,70 @@ import {
   Trash2,
   Check,
   X,
-  Users
+  Users,
+  Upload,
+  MapPin,
+  Phone,
+  Clock,
+  Type,
+  ArrowUp,
+  ArrowDown,
+  Globe,
+  Loader2,
+  Images
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useAgendaSite, turnoPorHora } from '../hooks/useAgendaSite'
+import { supabase } from '../lib/supabase'
 import { useToast } from '../components/Toast'
 import { Button, Card, Input, Label, Select, Spinner } from '../components/ui'
 import { TURNOS } from '../utils/leads'
 
+const HEX_VALIDO = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
+
+function mapearConfigParaForm(config) {
+  return {
+    nome_academia: config.nome_academia || '',
+    subtitulo_hero: config.subtitulo_hero || '',
+    whatsapp: config.whatsapp || '',
+    endereco: config.endereco || '',
+    horarios_funcionamento: config.horarios_funcionamento || '',
+    logo_url: config.logo_url || '',
+    hero_bg_url: config.hero_bg_url || '',
+    cor_primaria: config.cor_primaria || '#16a34a',
+    cor_secundaria: config.cor_secundaria || '#0f0f0f',
+    galeria_fotos: Array.isArray(config.galeria_fotos) ? config.galeria_fotos : []
+  }
+}
+
+async function enviarArquivoStorage(arquivo, pasta) {
+  if (!arquivo) throw new Error('Nenhum arquivo selecionado.')
+  if (!arquivo.type.startsWith('image/')) {
+    throw new Error('Selecione apenas arquivos de imagem (PNG, JPG, WebP...).')
+  }
+  const ext = (arquivo.name.split('.').pop() || 'png').replace(/[^a-zA-Z0-9]/g, '')
+  const slug = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  const caminho = `${pasta}/${slug}.${ext || 'png'}`
+
+  const { error } = await supabase.storage
+    .from('site-assets')
+    .upload(caminho, arquivo, { cacheControl: '3600', upsert: true })
+
+  if (error) {
+    throw new Error(
+      error.message?.includes('Bucket not found')
+        ? 'Bucket "site-assets" não encontrado no Supabase Storage. Execute o schema.sql.'
+        : error.message || 'Falha no upload da imagem.'
+    )
+  }
+
+  const { data } = supabase.storage.from('site-assets').getPublicUrl(caminho)
+  if (!data?.publicUrl) throw new Error('Não foi possível obter a URL pública da imagem.')
+  return data.publicUrl
+}
+
 export default function Configuracoes() {
-  const { config, atualizarConfig } = useApp()
+  const { config, carregando: carregandoConfig, atualizarConfig } = useApp()
   const { toast } = useToast()
   const {
     horarios,
@@ -35,12 +90,24 @@ export default function Configuracoes() {
     removerHorario
   } = useAgendaSite()
 
-  const [form, setForm] = useState({
-    nome_academia: config.nome_academia,
-    logo_url: config.logo_url || '',
-    cor_primaria: config.cor_primaria
-  })
+  const [form, setForm] = useState(() => mapearConfigParaForm(config))
+  const [formSincronizado, setFormSincronizado] = useState(false)
   const [salvando, setSalvando] = useState(false)
+  const [enviandoLogo, setEnviandoLogo] = useState(false)
+  const [enviandoHero, setEnviandoHero] = useState(false)
+  const [enviandoGaleria, setEnviandoGaleria] = useState(false)
+  const [novaFotoUrl, setNovaFotoUrl] = useState('')
+  const [novaFotoLegenda, setNovaFotoLegenda] = useState('')
+
+  // Sincroniza formulário quando as configurações do Supabase terminam de carregar
+  useEffect(() => {
+    if (!carregandoConfig && !formSincronizado) {
+      setForm(mapearConfigParaForm(config))
+      setFormSincronizado(true)
+    }
+  }, [carregandoConfig, config, formSincronizado])
+
+  const set = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }))
 
   // ---------- Agenda do Site & Capacidade ----------
   const [novoHorario, setNovoHorario] = useState({
@@ -55,6 +122,126 @@ export default function Configuracoes() {
     hora: '08:00',
     max_vagas: 1
   })
+
+  const uploadLogo = async (ev) => {
+    const file = ev.target.files?.[0]
+    ev.target.value = ''
+    if (!file) return
+    setEnviandoLogo(true)
+    try {
+      const url = await enviarArquivoStorage(file, 'logo')
+      set('logo_url', url)
+      toast('Logo enviada! Clique em "Salvar Identidade & Site" para publicar.')
+    } catch (e) {
+      toast(e.message || 'Erro ao enviar logo.', 'erro')
+    } finally {
+      setEnviandoLogo(false)
+    }
+  }
+
+  const uploadHero = async (ev) => {
+    const file = ev.target.files?.[0]
+    ev.target.value = ''
+    if (!file) return
+    setEnviandoHero(true)
+    try {
+      const url = await enviarArquivoStorage(file, 'hero')
+      set('hero_bg_url', url)
+      toast('Imagem de fundo enviada! Clique em "Salvar Identidade & Site" para publicar.')
+    } catch (e) {
+      toast(e.message || 'Erro ao enviar imagem de fundo.', 'erro')
+    } finally {
+      setEnviandoHero(false)
+    }
+  }
+
+  const uploadFotosGaleria = async (ev) => {
+    const arquivos = Array.from(ev.target.files || [])
+    ev.target.value = ''
+    if (arquivos.length === 0) return
+    setEnviandoGaleria(true)
+    try {
+      const enviadas = []
+      for (const arq of arquivos) {
+        const url = await enviarArquivoStorage(arq, 'galeria')
+        enviadas.push({
+          url,
+          legenda: arq.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ')
+        })
+      }
+      set('galeria_fotos', [...form.galeria_fotos, ...enviadas])
+      toast(`${enviadas.length} foto(s) adicionada(s) à galeria! Clique em salvar para publicar.`)
+    } catch (e) {
+      toast(e.message || 'Erro ao enviar fotos da galeria.', 'erro')
+    } finally {
+      setEnviandoGaleria(false)
+    }
+  }
+
+  const adicionarFotoPorUrl = () => {
+    const url = novaFotoUrl.trim()
+    if (!url) return toast('Informe a URL da foto.', 'aviso')
+    set('galeria_fotos', [
+      ...form.galeria_fotos,
+      { url, legenda: novaFotoLegenda.trim() }
+    ])
+    setNovaFotoUrl('')
+    setNovaFotoLegenda('')
+  }
+
+  const atualizarLegendaFoto = (idx, legenda) => {
+    set(
+      'galeria_fotos',
+      form.galeria_fotos.map((item, i) => (i === idx ? { ...item, legenda } : item))
+    )
+  }
+
+  const moverFoto = (idx, direcao) => {
+    const destino = idx + direcao
+    if (destino < 0 || destino >= form.galeria_fotos.length) return
+    const copia = [...form.galeria_fotos]
+    const [removido] = copia.splice(idx, 1)
+    copia.splice(destino, 0, removido)
+    set('galeria_fotos', copia)
+  }
+
+  const removerFoto = (idx) => {
+    set(
+      'galeria_fotos',
+      form.galeria_fotos.filter((_, i) => i !== idx)
+    )
+  }
+
+  const salvar = async (ev) => {
+    ev.preventDefault()
+    if (!form.nome_academia.trim()) {
+      toast('Informe o nome da academia.', 'aviso')
+      return
+    }
+    setSalvando(true)
+    try {
+      await atualizarConfig({
+        nome_academia: form.nome_academia.trim(),
+        subtitulo_hero: form.subtitulo_hero.trim(),
+        whatsapp: form.whatsapp.trim(),
+        endereco: form.endereco.trim(),
+        horarios_funcionamento: form.horarios_funcionamento.trim(),
+        logo_url: form.logo_url.trim(),
+        hero_bg_url: form.hero_bg_url.trim(),
+        cor_primaria: form.cor_primaria,
+        cor_secundaria: form.cor_secundaria,
+        galeria_fotos: form.galeria_fotos.map((f) => ({
+          url: String(f.url || '').trim(),
+          legenda: String(f.legenda || '').trim()
+        }))
+      })
+      toast('Identidade & Site Institucional atualizados!')
+    } catch (e) {
+      toast(e.message || 'Erro ao salvar configurações.', 'erro')
+    } finally {
+      setSalvando(false)
+    }
+  }
 
   const adicionarHorario = async (ev) => {
     ev.preventDefault()
@@ -120,112 +307,219 @@ export default function Configuracoes() {
     }
   }
 
-  const set = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }))
-
-  const salvar = async (ev) => {
-    ev.preventDefault()
-    if (!form.nome_academia.trim()) {
-      toast('Informe o nome da academia.', 'aviso')
-      return
-    }
-    setSalvando(true)
-    try {
-      await atualizarConfig({
-        nome_academia: form.nome_academia.trim(),
-        logo_url: form.logo_url.trim(),
-        cor_primaria: form.cor_primaria
-      })
-      toast('Identidade visual atualizada!')
-    } catch (e) {
-      toast(e.message || 'Erro ao salvar configurações.', 'erro')
-    } finally {
-      setSalvando(false)
-    }
+  const rolarSecao = (id) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">
-          Configurações
-        </h1>
-        <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
-          Personalize a identidade visual da sua academia (white-label).
-        </p>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">
+            Configurações
+          </h1>
+          <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+            Personalize o Site Institucional, identidade visual e a agenda de horários.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => rolarSecao('sec-identidade-site')}
+            className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-primary-500 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+          >
+            Identidade & Site
+          </button>
+          <button
+            type="button"
+            onClick={() => rolarSecao('sec-agenda-capacidade')}
+            className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-primary-500 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+          >
+            Agenda & Capacidade
+          </button>
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-700"
+          >
+            <Globe className="h-3.5 w-3.5" />
+            Ver Site
+          </a>
+        </div>
       </div>
 
-      {/* ---------- Pré-visualização em tempo real ---------- */}
-      <Card className="overflow-hidden">
+      {/* ---------- Pré-visualização em tempo real (Capa + Marca) ---------- */}
+      <Card className="overflow-hidden border-0">
         <div
-          className="flex items-center gap-3 px-5 py-4 text-white"
-          style={{ backgroundColor: form.cor_primaria }}
+          className="relative overflow-hidden px-6 py-7 text-white"
+          style={{
+            backgroundColor: form.cor_secundaria,
+            backgroundImage: form.hero_bg_url ? `url(${form.hero_bg_url})` : undefined,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center'
+          }}
         >
-          {form.logo_url ? (
-            <img
-              src={form.logo_url}
-              alt="Logo"
-              className="h-11 w-11 rounded-xl bg-white/20 object-cover ring-2 ring-white/40"
-            />
-          ) : (
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/25 text-xl font-extrabold ring-2 ring-white/40">
-              {(form.nome_academia || 'A')[0].toUpperCase()}
+          <div className="absolute inset-0 bg-black/70" />
+          <div className="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3.5">
+              {form.logo_url ? (
+                <img
+                  src={form.logo_url}
+                  alt="Logo"
+                  className="h-14 w-14 shrink-0 rounded-2xl bg-white/95 object-cover p-1 ring-2 ring-white/40"
+                />
+              ) : (
+                <div
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-2xl font-extrabold text-white ring-2 ring-white/40"
+                  style={{ backgroundColor: form.cor_primaria }}
+                >
+                  {(form.nome_academia || 'A')[0].toUpperCase()}
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="truncate text-xl font-extrabold">
+                  {form.nome_academia || 'Nome da Academia'}
+                </p>
+                <p className="mt-0.5 line-clamp-2 max-w-xl text-xs text-zinc-200">
+                  {form.subtitulo_hero || 'Subtítulo do banner principal do site...'}
+                </p>
+              </div>
             </div>
-          )}
-          <div className="min-w-0">
-            <p className="truncate text-lg font-extrabold">
-              {form.nome_academia || 'Nome da Academia'}
-            </p>
-            <p className="text-xs opacity-90">
-              Pré-visualização — alterações aplicadas em tempo real
-            </p>
+            <span
+              className="w-fit shrink-0 rounded-xl px-4 py-2 text-xs font-bold text-white shadow"
+              style={{ backgroundColor: form.cor_primaria }}
+            >
+              Agendar Aula
+            </span>
           </div>
         </div>
       </Card>
 
-      <Card className="p-5">
-        <form onSubmit={salvar} className="space-y-5">
-          <div>
-            <Label className="flex items-center gap-1.5">
-              <Building2 className="h-3.5 w-3.5" /> Nome da Academia
-            </Label>
-            <Input
-              value={form.nome_academia}
-              onChange={(e) => set('nome_academia', e.target.value)}
-              placeholder="Ex.: Academia Fitness Center"
-            />
+      {/* ---------- Seção 1: Identidade & Site Institucional ---------- */}
+      <Card id="sec-identidade-site" className="p-5">
+        <div className="mb-5">
+          <h2 className="flex items-center gap-2 text-lg font-extrabold text-zinc-900 dark:text-zinc-100">
+            <Globe className="h-5 w-5 text-primary-600" />
+            Identidade & Site Institucional
+          </h2>
+          <p className="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">
+            Textos, cores, imagens (bucket <code>site-assets</code>) e galeria de fotos
+            exibidos na página inicial <code>/</code>.
+          </p>
+        </div>
+
+        <form onSubmit={salvar} className="space-y-6">
+          {/* Dados textuais */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <Building2 className="h-3.5 w-3.5" /> Nome da Academia *
+              </Label>
+              <Input
+                value={form.nome_academia}
+                onChange={(e) => set('nome_academia', e.target.value)}
+                placeholder="Ex.: Academia Corpo e Ação"
+              />
+            </div>
+
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <Phone className="h-3.5 w-3.5" /> WhatsApp do Site
+              </Label>
+              <Input
+                value={form.whatsapp}
+                onChange={(e) => set('whatsapp', e.target.value)}
+                placeholder="(18) 98109-3334"
+                inputMode="tel"
+              />
+            </div>
           </div>
 
           <div>
             <Label className="flex items-center gap-1.5">
-              <ImageIcon className="h-3.5 w-3.5" /> Logotipo (URL da imagem)
+              <Type className="h-3.5 w-3.5" /> Subtítulo do Banner Principal (Hero)
             </Label>
-            <Input
-              value={form.logo_url}
-              onChange={(e) => set('logo_url', e.target.value)}
-              placeholder="https://sua-imagem.com/logo.png"
-              inputMode="url"
+            <textarea
+              rows={2}
+              value={form.subtitulo_hero}
+              onChange={(e) => set('subtitulo_hero', e.target.value)}
+              placeholder="Descreva os diferenciais da academia no banner inicial..."
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
             />
-            <p className="mt-1.5 text-xs text-zinc-400">
-              Deixe em branco para usar a letra inicial como marca.
-            </p>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <Label className="flex items-center gap-1.5">
-                <Palette className="h-3.5 w-3.5" /> Cor Primária
+                <MapPin className="h-3.5 w-3.5" /> Endereço
+              </Label>
+              <Input
+                value={form.endereco}
+                onChange={(e) => set('endereco', e.target.value)}
+                placeholder="Rua, nº, Bairro, Cidade - UF, CEP"
+              />
+            </div>
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" /> Horários de Funcionamento
+              </Label>
+              <Input
+                value={form.horarios_funcionamento}
+                onChange={(e) => set('horarios_funcionamento', e.target.value)}
+                placeholder="Seg a Sex: 07h às 20h · Sáb e Dom: Fechado"
+              />
+            </div>
+          </div>
+
+          {/* Cores */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <Palette className="h-3.5 w-3.5" /> Cor Primária (botões e destaques)
               </Label>
               <div className="flex items-center gap-3">
                 <input
                   type="color"
-                  value={form.cor_primaria}
+                  value={HEX_VALIDO.test(form.cor_primaria) ? form.cor_primaria : '#16a34a'}
                   onChange={(e) => set('cor_primaria', e.target.value)}
                   className="h-10 w-14 cursor-pointer rounded-lg border border-zinc-300 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-800"
                 />
                 <Input
                   value={form.cor_primaria}
                   onChange={(e) =>
-                    set('cor_primaria', /^#[0-9a-fA-F]{3}$|^#[0-9a-fA-F]{6}$/.test(e.target.value) ? e.target.value : form.cor_primaria)
+                    set(
+                      'cor_primaria',
+                      HEX_VALIDO.test(e.target.value) ? e.target.value : form.cor_primaria
+                    )
+                  }
+                  className="font-mono uppercase"
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <Palette className="h-3.5 w-3.5" /> Cor de Fundo Secundária
+              </Label>
+              <div className="flex items-center gap-3">
+                <input
+                  type="color"
+                  value={
+                    HEX_VALIDO.test(form.cor_secundaria) ? form.cor_secundaria : '#0f0f0f'
+                  }
+                  onChange={(e) => set('cor_secundaria', e.target.value)}
+                  className="h-10 w-14 cursor-pointer rounded-lg border border-zinc-300 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-800"
+                />
+                <Input
+                  value={form.cor_secundaria}
+                  onChange={(e) =>
+                    set(
+                      'cor_secundaria',
+                      HEX_VALIDO.test(e.target.value)
+                        ? e.target.value
+                        : form.cor_secundaria
+                    )
                   }
                   className="font-mono uppercase"
                 />
@@ -233,17 +527,232 @@ export default function Configuracoes() {
             </div>
           </div>
 
+          {/* Logo + Imagem de Fundo da Capa */}
+          <div className="grid gap-5 border-t border-zinc-200 pt-5 sm:grid-cols-2 dark:border-zinc-800">
+            <div className="space-y-2.5">
+              <Label className="flex items-center gap-1.5">
+                <ImageIcon className="h-3.5 w-3.5" /> Logotipo (Upload ou URL)
+              </Label>
+              <div className="flex items-center gap-3">
+                {form.logo_url ? (
+                  <img
+                    src={form.logo_url}
+                    alt="Prévia logo"
+                    className="h-14 w-14 shrink-0 rounded-xl border border-zinc-200 bg-white object-cover p-0.5 dark:border-zinc-700"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-dashed border-zinc-300 text-xs text-zinc-400 dark:border-zinc-700">
+                    Sem logo
+                  </div>
+                )}
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
+                    {enviandoLogo ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {enviandoLogo ? 'Enviando...' : 'Enviar arquivo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={uploadLogo}
+                      disabled={enviandoLogo}
+                      className="hidden"
+                    />
+                  </label>
+                  {form.logo_url && (
+                    <button
+                      type="button"
+                      onClick={() => set('logo_url', '')}
+                      className="w-fit text-[11px] font-medium text-red-500 hover:underline"
+                    >
+                      Remover logo
+                    </button>
+                  )}
+                </div>
+              </div>
+              <Input
+                value={form.logo_url}
+                onChange={(e) => set('logo_url', e.target.value)}
+                placeholder="https://.../logo.png"
+                inputMode="url"
+              />
+            </div>
+
+            <div className="space-y-2.5">
+              <Label className="flex items-center gap-1.5">
+                <ImageIcon className="h-3.5 w-3.5" /> Imagem de Fundo da Capa / Hero
+              </Label>
+              <div className="flex items-center gap-3">
+                {form.hero_bg_url ? (
+                  <img
+                    src={form.hero_bg_url}
+                    alt="Prévia capa"
+                    className="h-14 w-24 shrink-0 rounded-xl border border-zinc-200 object-cover dark:border-zinc-700"
+                  />
+                ) : (
+                  <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-xl border border-dashed border-zinc-300 text-[11px] text-zinc-400 dark:border-zinc-700">
+                    Padrão
+                  </div>
+                )}
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <label className="inline-flex w-fit cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700">
+                    {enviandoHero ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="h-3.5 w-3.5" />
+                    )}
+                    {enviandoHero ? 'Enviando...' : 'Enviar fundo'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={uploadHero}
+                      disabled={enviandoHero}
+                      className="hidden"
+                    />
+                  </label>
+                  {form.hero_bg_url && (
+                    <button
+                      type="button"
+                      onClick={() => set('hero_bg_url', '')}
+                      className="w-fit text-[11px] font-medium text-red-500 hover:underline"
+                    >
+                      Usar imagem padrão
+                    </button>
+                  )}
+                </div>
+              </div>
+              <Input
+                value={form.hero_bg_url}
+                onChange={(e) => set('hero_bg_url', e.target.value)}
+                placeholder="https://.../capa-academia.jpg"
+                inputMode="url"
+              />
+            </div>
+          </div>
+
+          {/* Galeria de Fotos da Estrutura */}
+          <div className="space-y-3 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Label className="mb-0 flex items-center gap-1.5">
+                  <Images className="h-3.5 w-3.5" /> Galeria de Fotos da Estrutura
+                </Label>
+                <p className="text-xs text-zinc-400">
+                  Envie múltiplas fotos, adicione legendas e reordene como aparecerão no site.
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary-600 px-3.5 py-2 text-xs font-bold text-white shadow transition hover:bg-primary-700">
+                {enviandoGaleria ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Upload className="h-3.5 w-3.5" />
+                )}
+                {enviandoGaleria ? 'Enviando fotos...' : 'Enviar fotos (múltiplas)'}
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={uploadFotosGaleria}
+                  disabled={enviandoGaleria}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {/* Adicionar foto por URL */}
+            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+              <Input
+                value={novaFotoUrl}
+                onChange={(e) => setNovaFotoUrl(e.target.value)}
+                placeholder="Ou cole a URL da foto (https://...)"
+                inputMode="url"
+              />
+              <Input
+                value={novaFotoLegenda}
+                onChange={(e) => setNovaFotoLegenda(e.target.value)}
+                placeholder="Legenda opcional (ex.: Sala de musculação)"
+              />
+              <Button
+                type="button"
+                variante="secundario"
+                onClick={adicionarFotoPorUrl}
+              >
+                <Plus className="h-4 w-4" /> Adicionar URL
+              </Button>
+            </div>
+
+            {form.galeria_fotos.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-zinc-200 px-4 py-4 text-center text-xs text-zinc-400 dark:border-zinc-800">
+                Nenhuma foto adicionada à galeria da estrutura ainda.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {form.galeria_fotos.map((foto, idx) => (
+                  <div
+                    key={`${foto.url}-${idx}`}
+                    className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-2.5 dark:border-zinc-800 dark:bg-zinc-900/60"
+                  >
+                    <img
+                      src={foto.url}
+                      alt={foto.legenda || `Foto ${idx + 1}`}
+                      className="h-14 w-20 shrink-0 rounded-lg object-cover ring-1 ring-zinc-200 dark:ring-zinc-700"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <Input
+                        value={foto.legenda || ''}
+                        onChange={(e) => atualizarLegendaFoto(idx, e.target.value)}
+                        placeholder={`Legenda da foto ${idx + 1}`}
+                        className="py-1.5 text-xs"
+                      />
+                      <p className="truncate text-[10px] text-zinc-400">{foto.url}</p>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moverFoto(idx, -1)}
+                        className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-200 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                        title="Mover para cima"
+                      >
+                        <ArrowUp className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === form.galeria_fotos.length - 1}
+                        onClick={() => moverFoto(idx, 1)}
+                        className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-200 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                        title="Mover para baixo"
+                      >
+                        <ArrowDown className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removerFoto(idx)}
+                        className="rounded-lg p-1.5 text-red-500 transition hover:bg-red-50 dark:hover:bg-red-950"
+                        title="Remover foto"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-end border-t border-zinc-200 pt-4 dark:border-zinc-800">
             <Button type="submit" carregando={salvando}>
               <Save className="h-4 w-4" />
-              Salvar configurações
+              Salvar Identidade & Site
             </Button>
           </div>
         </form>
       </Card>
 
-      {/* ---------- Agenda do Site & Capacidade ---------- */}
-      <Card className="p-5 space-y-5">
+      {/* ---------- Seção 2: Agenda do Site & Capacidade ---------- */}
+      <Card id="sec-agenda-capacidade" className="space-y-5 p-5">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-extrabold text-zinc-900 dark:text-zinc-100">
             <CalendarClock className="h-5 w-5 text-primary-600" />
@@ -484,9 +993,9 @@ export default function Configuracoes() {
               Publicando sua marca
             </p>
             <ul className="mt-1.5 list-inside list-disc space-y-1">
-              <li>A cor é gerada em uma paleta completa (tom + contraste) automaticamente.</li>
-              <li>O tema claro/escuro segue o dispositivo ou a preferência manual (ícone no topo).</li>
-              <li>As configurações são salvas no Supabase e reutilizadas em todos os dispositivos.</li>
+              <li>A cor primária é aplicada automaticamente no painel, portal e site institucional.</li>
+              <li>As imagens enviadas ficam hospedadas no bucket público <code>site-assets</code> do Supabase.</li>
+              <li>As configurações são sincronizadas em tempo real em todos os dispositivos.</li>
             </ul>
           </div>
         </div>

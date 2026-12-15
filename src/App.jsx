@@ -4,8 +4,8 @@
 // "/app/*"    -> Painel de Gestão protegido (Layout + módulos admin)
 // "/aluno/*"  -> Portal do Aluno (isolado, layout mobile-first)
 // =====================================================================
-import { Suspense, lazy } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Suspense, lazy, useEffect } from 'react'
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { AppProvider } from './context/AppContext'
 import { ToastProvider } from './components/Toast'
@@ -39,6 +39,20 @@ function RotaProtegida({ autenticado, carregando, children }) {
   return children
 }
 
+// Redireciona URLs legadas com hash (#/aluno, #/app) caso algum cache antigo abra com hash
+function CompatHashRedirect() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const hash = window.location.hash || ''
+    if (hash.startsWith('#/aluno')) {
+      navigate(hash.slice(1), { replace: true })
+    } else if (hash.startsWith('#/app')) {
+      navigate(hash.slice(1), { replace: true })
+    }
+  }, [navigate])
+  return null
+}
+
 export default function App() {
   const auth = useAuth()
 
@@ -46,13 +60,15 @@ export default function App() {
     <AppProvider>
       <ToastProvider>
         <BrowserRouter>
+          <CompatHashRedirect />
           <Suspense fallback={<CarregandoRota />}>
             <Routes>
+              {/* Rota pública — Portal do Aluno isolado (mobile-first) */}
+              <Route path="/aluno" element={<PortalAluno />} />
+              <Route path="/aluno/*" element={<PortalAluno />} />
+
               {/* Rota pública raiz — Site Institucional em tela cheia, sem sidebar/layout admin */}
               <Route path="/" element={<SiteInstitucional />} />
-
-              {/* Rota pública — Portal do Aluno isolado (mobile-first) */}
-              <Route path="/aluno/*" element={<PortalAluno />} />
 
               {/* Login do gestor */}
               <Route

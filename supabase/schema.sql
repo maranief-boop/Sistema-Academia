@@ -267,19 +267,56 @@ alter table public.pagamentos
   foreign key (aluno_id) references public.alunos(id) on delete cascade;
 
 -- ---------------------------------------------------------------------
--- Tabela: configuracoes (identidade visual White-Label — linha única id = 1)
+-- Tabela: configuracoes (identidade visual White-Label + Site Institucional)
 -- ---------------------------------------------------------------------
 create table if not exists public.configuracoes (
-  id             integer primary key check (id = 1),
-  nome_academia  text not null default 'Academia Corpo e Ação',
-  logo_url       text,
-  cor_primaria   text not null default '#16a34a',
-  updated_at     timestamptz not null default now()
+  id                     integer primary key check (id = 1),
+  nome_academia          text not null default 'Academia Corpo e Ação',
+  logo_url               text,
+  hero_bg_url            text,
+  cor_primaria           text not null default '#16a34a',
+  cor_secundaria         text not null default '#0f0f0f',
+  subtitulo_hero         text,
+  whatsapp               text,
+  endereco               text,
+  horarios_funcionamento text,
+  galeria_fotos          jsonb not null default '[]'::jsonb,
+  updated_at             timestamptz not null default now()
 );
 
+alter table public.configuracoes add column if not exists hero_bg_url text;
+alter table public.configuracoes add column if not exists cor_secundaria text not null default '#0f0f0f';
+alter table public.configuracoes add column if not exists subtitulo_hero text;
+alter table public.configuracoes add column if not exists whatsapp text;
+alter table public.configuracoes add column if not exists endereco text;
+alter table public.configuracoes add column if not exists horarios_funcionamento text;
+alter table public.configuracoes add column if not exists galeria_fotos jsonb not null default '[]'::jsonb;
+
 -- Seed inicial da configuração
-insert into public.configuracoes (id, nome_academia, logo_url, cor_primaria)
-values (1, 'Academia Corpo e Ação', './logo.png', '#16a34a')
+insert into public.configuracoes (
+  id,
+  nome_academia,
+  logo_url,
+  cor_primaria,
+  cor_secundaria,
+  subtitulo_hero,
+  whatsapp,
+  endereco,
+  horarios_funcionamento,
+  galeria_fotos
+)
+values (
+  1,
+  'Academia Corpo e Ação',
+  null,
+  '#16a34a',
+  '#0f0f0f',
+  'Metodologia comprovada para resultados reais. Equipamentos modernos, ambiente climatizado e profissionais qualificados prontos para te acompanhar do início ao fim.',
+  '(18) 98109-3334',
+  'R. Rui Barbosa, 603, Centro, Mirandópolis - SP, CEP 16800-000',
+  'Seg a Sex: 07h às 20h · Sábado e Domingo: Fechado',
+  '[]'::jsonb
+)
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------
@@ -860,6 +897,34 @@ create policy "Site: inserir leads"
 -- 3. Adicionar rate limiting nas inserções de leads e checkins
 -- 4. Usar Supabase Auth para o portal do aluno (em vez de login por CPF/telefone)
 -- ---------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------
+-- Storage: bucket público `site-assets` (logo, hero e galeria do site)
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('site-assets', 'site-assets', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Site Assets: leitura publica" on storage.objects;
+create policy "Site Assets: leitura publica"
+  on storage.objects for select
+  using (bucket_id = 'site-assets');
+
+drop policy if exists "Site Assets: gestor envia" on storage.objects;
+create policy "Site Assets: gestor envia"
+  on storage.objects for insert
+  with check (bucket_id = 'site-assets' and auth.role() = 'authenticated');
+
+drop policy if exists "Site Assets: gestor atualiza" on storage.objects;
+create policy "Site Assets: gestor atualiza"
+  on storage.objects for update
+  using (bucket_id = 'site-assets' and auth.role() = 'authenticated')
+  with check (bucket_id = 'site-assets' and auth.role() = 'authenticated');
+
+drop policy if exists "Site Assets: gestor remove" on storage.objects;
+create policy "Site Assets: gestor remove"
+  on storage.objects for delete
+  using (bucket_id = 'site-assets' and auth.role() = 'authenticated');
 
 -- IMPORTANTE: recarrega o cache de schema do PostgREST para que as colunas
 -- e tabelas novas fiquem disponíveis IMEDIATAMENTE via API.

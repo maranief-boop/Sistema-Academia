@@ -1,6 +1,6 @@
 /* Service Worker do PWA — estratégia "network-first" com fallback em cache.
    Garante que o app funcione offline após a primeira visita. */
-const CACHE = 'sistema-academia-v3'
+const CACHE = 'sistema-academia-v4'
 
 self.addEventListener('install', () => {
   self.skipWaiting()

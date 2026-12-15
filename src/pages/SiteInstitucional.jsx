@@ -75,13 +75,32 @@ export default function SiteInstitucional() {
   const { toast } = useToast()
   const { config } = useApp()
   const nomeAcademia = config.nome_academia || 'Academia Corpo e Ação'
+  const corPrimaria = config.cor_primaria || '#10b981'
+  const corSecundaria = config.cor_secundaria || '#0f0f0f'
+  const logoSrc = config.logo_url || logoAcademia
+  const heroBgSrc = config.hero_bg_url || fundoAcademia
+  const subtituloHero =
+    config.subtitulo_hero ||
+    'Metodologia comprovada para resultados reais. Equipamentos modernos, ambiente climatizado e profissionais qualificados prontos para te acompanhar do início ao fim.'
+  const whatsappContato = config.whatsapp || '(18) 98109-3334'
+  const enderecoContato =
+    config.endereco || 'R. Rui Barbosa, 603, Centro, Mirandópolis - SP, CEP 16800-000'
+  const horariosTexto =
+    config.horarios_funcionamento || 'Seg a Sex: 07h às 20h · Sábado e Domingo: Fechado'
+  const galeriaFotos = useMemo(
+    () =>
+      Array.isArray(config.galeria_fotos)
+        ? config.galeria_fotos.filter((f) => f && f.url)
+        : [],
+    [config.galeria_fotos]
+  )
 
   useEffect(() => {
     const origem = window.location.origin
     const urlSite = `${origem}/`
-    const imagemOg = `${origem}/fundo.png`
-    const titulo = `${nomeAcademia} | Academia em Mirandópolis-SP — Musculação, HIIT e Aulas Coletivas`
-    const descricao = `Transforme seu corpo e sua saúde na ${nomeAcademia}, academia em Mirandópolis-SP. Musculação e hipertrofia, treinamento HIIT, Jump, Spinning e aulas coletivas em ambiente climatizado. Agende sua aula experimental.`
+    const imagemOg = config.hero_bg_url || `${origem}/fundo.png`
+    const titulo = `${nomeAcademia} | Musculação, HIIT e Aulas Coletivas`
+    const descricao = `${subtituloHero}`.slice(0, 160)
 
     document.title = titulo
 
@@ -105,7 +124,7 @@ export default function SiteInstitucional() {
     definirMeta('property', 'og:url', urlSite)
     definirMeta('property', 'og:image', imagemOg)
     definirMeta('name', 'twitter:card', 'summary_large_image')
-    definirMeta('name', 'twitter:title', `${nomeAcademia} | Academia em Mirandópolis-SP`)
+    definirMeta('name', 'twitter:title', nomeAcademia)
     definirMeta('name', 'twitter:description', descricao)
     definirMeta('name', 'twitter:image', imagemOg)
 
@@ -128,28 +147,16 @@ export default function SiteInstitucional() {
       '@context': 'https://schema.org',
       '@type': 'ExerciseGym',
       name: nomeAcademia,
-      description:
-        'Academia em Mirandópolis-SP com musculação e hipertrofia, treinamento HIIT e aulas coletivas (Jump, Spinning, Ginástica Localizada e Alongamento), equipamentos modernos e ambiente climatizado.',
+      description: subtituloHero,
       url: urlSite,
       image: imagemOg,
-      telephone: '+55 18 98109-3334',
+      telephone: whatsappContato,
       address: {
         '@type': 'PostalAddress',
-        streetAddress: 'R. Rui Barbosa, 603 - Centro',
-        addressLocality: 'Mirandópolis',
-        addressRegion: 'SP',
-        postalCode: '16800-000',
+        streetAddress: enderecoContato,
         addressCountry: 'BR'
       },
-      openingHours: ['Mo-Fr 07:00-20:00'],
-      openingHoursSpecification: [
-        {
-          '@type': 'OpeningHoursSpecification',
-          dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-          opens: '07:00',
-          closes: '20:00'
-        }
-      ],
+      openingHours: [horariosTexto],
       hasOfferCatalog: {
         '@type': 'OfferCatalog',
         name: 'Modalidades',
@@ -183,7 +190,7 @@ export default function SiteInstitucional() {
         ]
       }
     })
-  }, [nomeAcademia])
+  }, [nomeAcademia, subtituloHero, whatsappContato, enderecoContato, horariosTexto, config.hero_bg_url])
 
   const hoje = dataParaInput(new Date())
 
@@ -299,7 +306,8 @@ export default function SiteInstitucional() {
       obsLimpa ? `• Observação/Saúde: ${obsLimpa}` : null
     ].filter(Boolean)
     const mensagem = `${partes.join('\n')}\n💪`
-    const linkWa = linkWhatsApp(telefoneLimpo, mensagem)
+    const destinoWa = whatsappContato || telefoneLimpo
+    const linkWa = linkWhatsApp(destinoWa, mensagem)
 
     setConfirmacaoLead({
       nome: nomeLimpo,
@@ -318,7 +326,7 @@ export default function SiteInstitucional() {
     toast('Aula / avaliação agendada com sucesso!')
     await atualizarVagas(data)
 
-    abrirWhatsApp(telefoneLimpo, mensagem)
+    abrirWhatsApp(destinoWa, mensagem)
   }
 
   const calcularImc = () => {
@@ -343,16 +351,16 @@ export default function SiteInstitucional() {
   }
 
   return (
-    <div className="bg-[#0f0f0f] font-sans text-white">
+    <div className="font-sans text-white" style={{ backgroundColor: corSecundaria }}>
       {/* ---------- Header ---------- */}
-      <header className="fixed inset-x-0 top-0 z-40 border-b border-gray-800 bg-[#0a0a0a]/90 backdrop-blur-md">
+      <header className="fixed inset-x-0 top-0 z-40 border-b border-white/10 bg-black/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
           <button
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             className="flex items-center gap-3 text-lg font-extrabold tracking-tight"
           >
             <img
-              src={logoAcademia}
+              src={logoSrc}
               alt={nomeAcademia}
               className="h-14 w-14 rounded-2xl bg-white object-cover p-1 ring-2 ring-white/30 shadow-lg"
             />
@@ -364,14 +372,15 @@ export default function SiteInstitucional() {
               <button
                 key={n.id}
                 onClick={() => rolarPara(n.id)}
-                className="text-gray-300 transition-colors hover:text-emerald-300"
+                className="text-gray-300 transition-colors hover:text-white"
               >
                 {n.rotulo}
               </button>
             ))}
             <button
               onClick={abrirLead}
-              className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600"
+              className="rounded-lg px-4 py-2 text-sm font-bold text-white shadow-lg transition hover:brightness-110"
+              style={{ backgroundColor: corPrimaria }}
             >
               Agende sua Aula
             </button>
@@ -387,7 +396,7 @@ export default function SiteInstitucional() {
         </div>
 
         {menuAberto && (
-          <div className="flex flex-col gap-3 border-t border-gray-800 bg-[#111] px-4 py-4 text-sm md:hidden">
+          <div className="flex flex-col gap-3 border-t border-white/10 bg-black/95 px-4 py-4 text-sm md:hidden">
             {NAV.map((n) => (
               <button
                 key={n.id}
@@ -395,14 +404,15 @@ export default function SiteInstitucional() {
                   setMenuAberto(false)
                   rolarPara(n.id)
                 }}
-                className="py-1 text-left text-gray-300 hover:text-emerald-300"
+                className="py-1 text-left text-gray-300 hover:text-white"
               >
                 {n.rotulo}
               </button>
             ))}
             <button
               onClick={abrirLead}
-              className="mt-1 rounded-lg bg-emerald-500 py-2.5 font-bold text-white transition hover:bg-emerald-600"
+              className="mt-1 rounded-lg py-2.5 font-bold text-white transition hover:brightness-110"
+              style={{ backgroundColor: corPrimaria }}
             >
               Agende sua Aula Experimental
             </button>
@@ -414,56 +424,72 @@ export default function SiteInstitucional() {
       <section
         id="hero"
         className="relative flex min-h-screen items-center overflow-hidden pt-16"
-        style={{ background: `url(${fundoAcademia}) center center / cover no-repeat` }}
+        style={{ background: `url(${heroBgSrc}) center center / cover no-repeat` }}
       >
-        <div className="absolute inset-0 bg-black/70" />
-        <div className="absolute inset-0 opacity-5">
-          <div className="absolute left-10 top-20 h-72 w-72 rounded-full bg-emerald-500 blur-[120px]" />
-          <div className="absolute bottom-20 right-10 h-96 w-96 rounded-full bg-emerald-600 blur-[150px]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/75 to-black/90" />
+        <div className="absolute inset-0 opacity-15">
+          <div
+            className="absolute left-10 top-20 h-72 w-72 rounded-full blur-[120px]"
+            style={{ backgroundColor: corPrimaria }}
+          />
+          <div
+            className="absolute bottom-20 right-10 h-96 w-96 rounded-full blur-[150px]"
+            style={{ backgroundColor: corPrimaria }}
+          />
         </div>
         <div className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
-            <span className="mb-6 inline-block rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs font-semibold text-emerald-300">
-              <MapPin className="mr-1 inline h-3 w-3" /> Mirandópolis-SP
+            <span
+              className="mb-6 inline-block rounded-full border px-4 py-1.5 text-xs font-semibold text-white"
+              style={{ borderColor: `${corPrimaria}66`, backgroundColor: `${corPrimaria}22` }}
+            >
+              <MapPin className="mr-1 inline h-3 w-3" style={{ color: corPrimaria }} />{' '}
+              {enderecoContato}
             </span>
             <h1 className="mb-6 text-4xl font-extrabold leading-tight text-white sm:text-5xl lg:text-6xl">
               Transforme seu corpo e sua saúde
               <br />
-              <span className="bg-gradient-to-r from-emerald-400 to-lime-400 bg-clip-text text-transparent">
-                no coração de Mirandópolis
-              </span>
+              <span style={{ color: corPrimaria }}>na {nomeAcademia}</span>
             </h1>
-            <p className="mb-8 max-w-2xl text-lg leading-relaxed text-gray-400 sm:text-xl">
-              Metodologia comprovada para resultados reais. Equipamentos modernos,
-              ambiente climatizado e profissionais qualificados prontos para te
-              acompanhar do início ao fim.
+            <p className="mb-8 max-w-2xl text-lg leading-relaxed text-gray-300 sm:text-xl">
+              {subtituloHero}
             </p>
             <div className="flex flex-col gap-4 sm:flex-row">
               <button
                 onClick={abrirLead}
-                className="inline-flex items-center justify-center gap-3 rounded-xl bg-emerald-500 px-8 py-4 text-lg font-bold text-white shadow-xl shadow-emerald-500/30 transition hover:bg-emerald-600 hover:shadow-emerald-500/50"
+                className="inline-flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-lg font-bold text-white shadow-xl transition hover:brightness-110"
+                style={{ backgroundColor: corPrimaria }}
               >
                 <MessageCircle className="h-5 w-5" /> Agende sua Aula Experimental
               </button>
               <button
                 onClick={() => rolarPara('modalidades')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-600 px-8 py-4 text-lg font-medium text-gray-300 transition hover:border-emerald-400 hover:text-emerald-300"
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-500 px-8 py-4 text-lg font-medium text-gray-200 transition hover:border-white hover:text-white"
               >
                 Ver Modalidades <ArrowDown className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-12 flex flex-wrap gap-6 text-sm text-gray-500">
+            <div className="mt-12 flex flex-wrap gap-6 text-sm text-gray-300">
               <span>
-                <CheckCircle2 className="mr-1 inline h-4 w-4 text-emerald-400" /> Seg a
-                Sex · 07h às 20h
+                <CheckCircle2
+                  className="mr-1 inline h-4 w-4"
+                  style={{ color: corPrimaria }}
+                />{' '}
+                {horariosTexto}
               </span>
               <span>
-                <CheckCircle2 className="mr-1 inline h-4 w-4 text-emerald-400" /> Aula
-                experimental gratuita
+                <CheckCircle2
+                  className="mr-1 inline h-4 w-4"
+                  style={{ color: corPrimaria }}
+                />{' '}
+                Aula experimental gratuita
               </span>
               <span>
-                <CheckCircle2 className="mr-1 inline h-4 w-4 text-emerald-400" /> Ambiente
-                climatizado
+                <CheckCircle2
+                  className="mr-1 inline h-4 w-4"
+                  style={{ color: corPrimaria }}
+                />{' '}
+                Ambiente climatizado
               </span>
             </div>
           </div>
@@ -471,10 +497,13 @@ export default function SiteInstitucional() {
       </section>
 
       {/* ---------- Modalidades ---------- */}
-      <section id="modalidades" className="bg-[#0f0f0f] py-20">
+      <section id="modalidades" className="py-20" style={{ backgroundColor: corSecundaria }}>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-14 text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-emerald-400">
+            <span
+              className="text-sm font-semibold uppercase tracking-widest"
+              style={{ color: corPrimaria }}
+            >
               Nossas Modalidades
             </span>
             <h2 className="mt-2 text-3xl font-bold text-white sm:text-4xl">
@@ -510,17 +539,23 @@ export default function SiteInstitucional() {
             ].map((m) => (
               <div
                 key={m.titulo}
-                className="rounded-2xl border border-gray-800 bg-[#1a1a1a] p-8 text-center transition hover:-translate-y-1 hover:border-emerald-500/40"
+                className="rounded-2xl border border-white/10 bg-black/30 p-8 text-center transition hover:-translate-y-1 hover:border-white/25"
               >
-                <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 text-3xl text-emerald-400">
+                <div
+                  className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full text-3xl"
+                  style={{ backgroundColor: `${corPrimaria}22`, color: corPrimaria }}
+                >
                   <m.icone className="h-7 w-7" />
                 </div>
                 <h3 className="mb-3 text-xl font-bold text-white">{m.titulo}</h3>
                 <p className="mb-5 text-sm leading-relaxed text-gray-400">{m.texto}</p>
-                <ul className="space-y-1.5 text-xs text-gray-500">
+                <ul className="space-y-1.5 text-xs text-gray-400">
                   {m.itens.map((i) => (
                     <li key={i}>
-                      <CheckCircle2 className="mr-1.5 inline h-3.5 w-3.5 text-emerald-400" />
+                      <CheckCircle2
+                        className="mr-1.5 inline h-3.5 w-3.5"
+                        style={{ color: corPrimaria }}
+                      />
                       {i}
                     </li>
                   ))}
@@ -531,11 +566,14 @@ export default function SiteInstitucional() {
         </div>
       </section>
 
-      {/* ---------- Estrutura ---------- */}
-      <section id="estrutura" className="bg-[#0a0a0a] py-20">
+      {/* ---------- Estrutura + Galeria de Fotos ---------- */}
+      <section id="estrutura" className="bg-black/40 py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-14 text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-emerald-400">
+            <span
+              className="text-sm font-semibold uppercase tracking-widest"
+              style={{ color: corPrimaria }}
+            >
               Nossa Estrutura
             </span>
             <h2 className="mt-2 text-3xl font-bold text-white sm:text-4xl">
@@ -551,22 +589,57 @@ export default function SiteInstitucional() {
             ].map((e) => (
               <div
                 key={e.titulo}
-                className="rounded-xl border border-gray-800 bg-[#1a1a1a] p-6 text-center transition hover:-translate-y-1 hover:border-emerald-500/40"
+                className="rounded-xl border border-white/10 bg-black/30 p-6 text-center transition hover:-translate-y-1 hover:border-white/25"
               >
-                <e.icone className="mb-3 h-8 w-8 text-emerald-400" />
+                <e.icone className="mb-3 h-8 w-8" style={{ color: corPrimaria }} />
                 <h3 className="mb-1 text-sm font-bold text-white">{e.titulo}</h3>
-                <p className="text-xs text-gray-500">{e.texto}</p>
+                <p className="text-xs text-gray-400">{e.texto}</p>
               </div>
             ))}
           </div>
+
+          {galeriaFotos.length > 0 && (
+            <div className="mt-14">
+              <div className="mb-6 text-center">
+                <h3 className="text-xl font-bold text-white sm:text-2xl">
+                  Conheça nosso espaço
+                </h3>
+              </div>
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {galeriaFotos.map((foto, idx) => (
+                  <figure
+                    key={`${foto.url}-${idx}`}
+                    className="group overflow-hidden rounded-2xl border border-white/10 bg-black/40 shadow-lg"
+                  >
+                    <div className="aspect-[16/10] overflow-hidden">
+                      <img
+                        src={foto.url}
+                        alt={foto.legenda || `Estrutura ${nomeAcademia} ${idx + 1}`}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                    {foto.legenda && (
+                      <figcaption className="px-4 py-3 text-sm font-medium text-gray-200">
+                        {foto.legenda}
+                      </figcaption>
+                    )}
+                  </figure>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
       {/* ---------- Depoimentos ---------- */}
-      <section id="depoimentos" className="bg-[#0f0f0f] py-20">
+      <section id="depoimentos" className="py-20" style={{ backgroundColor: corSecundaria }}>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-14 text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-emerald-400">
+            <span
+              className="text-sm font-semibold uppercase tracking-widest"
+              style={{ color: corPrimaria }}
+            >
               Depoimentos
             </span>
             <h2 className="mt-2 text-3xl font-bold text-white sm:text-4xl">
@@ -577,7 +650,7 @@ export default function SiteInstitucional() {
             {[
               {
                 texto:
-                  '"Melhor academia de Mirandópolis! Em 3 meses já vi resultados incríveis. Os professores são muito atenciosos."',
+                  '"Em 3 meses já vi resultados incríveis. Os professores são muito atenciosos e o treino realmente funciona."',
                 iniciais: 'CL',
                 nome: 'Carlos Lima',
                 periodo: 'Aluno há 8 meses'
@@ -599,17 +672,20 @@ export default function SiteInstitucional() {
             ].map((d) => (
               <div
                 key={d.nome}
-                className="rounded-2xl border border-gray-800 bg-[#1a1a1a] p-6 transition hover:-translate-y-1 hover:border-emerald-500/40"
+                className="rounded-2xl border border-white/10 bg-black/30 p-6 transition hover:-translate-y-1 hover:border-white/25"
               >
                 <Estrelas />
                 <p className="mb-4 text-sm leading-relaxed text-gray-300">{d.texto}</p>
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-sm font-bold text-emerald-400">
+                  <div
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold"
+                    style={{ backgroundColor: `${corPrimaria}26`, color: corPrimaria }}
+                  >
                     {d.iniciais}
                   </div>
                   <div>
                     <strong className="text-sm text-white">{d.nome}</strong>
-                    <span className="block text-xs text-gray-500">{d.periodo}</span>
+                    <span className="block text-xs text-gray-400">{d.periodo}</span>
                   </div>
                 </div>
               </div>
@@ -619,10 +695,13 @@ export default function SiteInstitucional() {
       </section>
 
       {/* ---------- Calculadora de IMC ---------- */}
-      <section id="calculadora" className="bg-[#0a0a0a] py-20">
+      <section id="calculadora" className="bg-black/40 py-20">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
           <div className="mb-12 text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-emerald-400">
+            <span
+              className="text-sm font-semibold uppercase tracking-widest"
+              style={{ color: corPrimaria }}
+            >
               Ferramenta Interativa
             </span>
             <h2 className="mt-2 text-3xl font-bold text-white sm:text-4xl">
@@ -632,7 +711,7 @@ export default function SiteInstitucional() {
               Descubra seu Índice de Massa Corporal e receba uma recomendação de treino.
             </p>
           </div>
-          <div className="rounded-2xl border border-gray-800 bg-[#161616] p-8 sm:p-10">
+          <div className="rounded-2xl border border-white/10 bg-black/40 p-8 sm:p-10">
             <div className="mb-6 grid gap-6 sm:grid-cols-2">
               <div>
                 <label className="mb-2 block text-sm font-medium text-gray-400">
@@ -644,7 +723,7 @@ export default function SiteInstitucional() {
                   min={100}
                   max={250}
                   onChange={(e) => setAltura(Number(e.target.value))}
-                  className="w-full rounded-xl border border-gray-700 bg-[#1f2937] px-4 py-3 text-white outline-none transition focus:border-emerald-500"
+                  className="w-full rounded-xl border border-gray-700 bg-[#1f2937] px-4 py-3 text-white outline-none transition focus:border-white/50"
                 />
               </div>
               <div>
@@ -657,7 +736,7 @@ export default function SiteInstitucional() {
                   min={30}
                   max={250}
                   onChange={(e) => setPeso(Number(e.target.value))}
-                  className="w-full rounded-xl border border-gray-700 bg-[#1f2937] px-4 py-3 text-white outline-none transition focus:border-emerald-500"
+                  className="w-full rounded-xl border border-gray-700 bg-[#1f2937] px-4 py-3 text-white outline-none transition focus:border-white/50"
                 />
               </div>
             </div>
@@ -671,12 +750,14 @@ export default function SiteInstitucional() {
                 max={80}
                 value={idade}
                 onChange={(e) => setIdade(Number(e.target.value))}
-                className="w-full accent-emerald-500"
+                className="w-full"
+                style={{ accentColor: corPrimaria }}
               />
             </div>
             <button
               onClick={calcularImc}
-              className="w-full rounded-xl bg-emerald-500 py-3.5 text-lg font-bold text-white shadow-lg shadow-emerald-500/30 transition hover:bg-emerald-600"
+              className="w-full rounded-xl py-3.5 text-lg font-bold text-white shadow-lg transition hover:brightness-110"
+              style={{ backgroundColor: corPrimaria }}
             >
               <Calculator className="mr-2 inline h-5 w-5" /> Calcular IMC
             </button>
@@ -687,16 +768,17 @@ export default function SiteInstitucional() {
                   <p className="mt-1 text-4xl font-extrabold text-white">
                     {resultadoImc.imc}
                   </p>
-                  <p className="mt-1 font-semibold text-emerald-300">
+                  <p className="mt-1 font-semibold" style={{ color: corPrimaria }}>
                     {resultadoImc.classificacao}
                   </p>
-                  <p className="mt-3 text-sm text-gray-400">
+                  <p className="mt-3 text-sm text-gray-300">
                     {resultadoImc.recomendacao}
                   </p>
                 </div>
                 <button
                   onClick={abrirLead}
-                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-lime-500 py-3.5 text-lg font-bold text-white shadow-lg shadow-emerald-500/30 transition hover:from-emerald-600 hover:to-lime-600"
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-lg font-bold text-white shadow-lg transition hover:brightness-110"
+                  style={{ backgroundColor: corPrimaria }}
                 >
                   <MessageCircle className="h-5 w-5" /> Quero minha Aula Experimental
                 </button>
@@ -707,20 +789,23 @@ export default function SiteInstitucional() {
       </section>
 
       {/* ---------- Mapa ---------- */}
-      <section className="bg-[#0f0f0f] py-16">
+      <section className="py-16" style={{ backgroundColor: corSecundaria }}>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-10 text-center">
-            <span className="text-sm font-semibold uppercase tracking-widest text-emerald-400">
+            <span
+              className="text-sm font-semibold uppercase tracking-widest"
+              style={{ color: corPrimaria }}
+            >
               Onde Estamos
             </span>
             <h2 className="mt-2 text-3xl font-bold text-white sm:text-4xl">
               Venha nos conhecer
             </h2>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-gray-800 shadow-xl">
+          <div className="overflow-hidden rounded-2xl border border-white/10 shadow-xl">
             <iframe
-              title="Mapa - Academia Corpo e Ação, Mirandópolis SP"
-              src="https://maps.google.com/maps?q=R.%20Rui%20Barbosa%2C%20603%20-%20Centro%2C%20Mirand%C3%B3polis%20-%20SP%2C%2016800-000&t=&z=17&ie=UTF8&iwloc=&output=embed"
+              title={`Mapa - ${nomeAcademia}`}
+              src={`https://maps.google.com/maps?q=${encodeURIComponent(enderecoContato)}&t=&z=17&ie=UTF8&iwloc=&output=embed`}
               width="100%"
               height="380"
               style={{ border: 0 }}
@@ -733,21 +818,20 @@ export default function SiteInstitucional() {
       </section>
 
       {/* ---------- Footer ---------- */}
-      <footer className="border-t border-gray-800 bg-[#0a0a0a] pb-8 pt-16">
+      <footer className="border-t border-white/10 bg-black/50 pb-8 pt-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="mb-12 grid gap-10 md:grid-cols-4">
             <div>
               <div className="mb-4 flex items-center gap-3 text-lg font-extrabold tracking-tight">
                 <img
-                  src={logoAcademia}
+                  src={logoSrc}
                   alt={nomeAcademia}
                   className="h-14 w-14 rounded-2xl bg-white object-cover p-1 ring-2 ring-white/30 shadow-lg"
                 />
                 <span className="text-white">{nomeAcademia}</span>
               </div>
-              <p className="text-sm leading-relaxed text-gray-500">
-                Sua academia de referência em Mirandópolis-SP. Transformando vidas
-                através do movimento.
+              <p className="text-sm leading-relaxed text-gray-400">
+                Transformando vidas através do movimento e do acompanhamento personalizado.
               </p>
               <div className="mt-5 flex gap-3">
                 {[
@@ -759,7 +843,7 @@ export default function SiteInstitucional() {
                   <a
                     key={s.rotulo}
                     href="#"
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-800 text-gray-400 transition hover:bg-emerald-500 hover:text-white"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-gray-800 text-gray-400 transition hover:text-white"
                     aria-label={s.rotulo}
                   >
                     <s.icone className="h-4 w-4" />
@@ -769,12 +853,12 @@ export default function SiteInstitucional() {
             </div>
             <div>
               <h4 className="mb-4 font-bold text-white">Modalidades</h4>
-              <ul className="space-y-2.5 text-sm text-gray-500">
+              <ul className="space-y-2.5 text-sm text-gray-400">
                 {['Musculação', 'HIIT', 'Jump', 'Spinning', 'Localizada'].map((m) => (
                   <li key={m}>
                     <button
                       onClick={() => rolarPara('modalidades')}
-                      className="transition-colors hover:text-emerald-300"
+                      className="transition-colors hover:text-white"
                     >
                       {m}
                     </button>
@@ -784,41 +868,33 @@ export default function SiteInstitucional() {
             </div>
             <div>
               <h4 className="mb-4 font-bold text-white">Horários</h4>
-              <ul className="space-y-2.5 text-sm text-gray-500">
-                <li>
-                  <Clock className="mr-1 inline h-3.5 w-3.5 text-emerald-400" />
-                  <span className="text-gray-400">Seg a Sex:</span> 07h - 20h
-                </li>
-                <li>
-                  <Clock className="mr-1 inline h-3.5 w-3.5 text-emerald-400" />
-                  <span className="text-gray-400">Sábado:</span> Fechado
-                </li>
-                <li>
-                  <Clock className="mr-1 inline h-3.5 w-3.5 text-emerald-400" />
-                  <span className="text-gray-400">Domingo:</span> Fechado
-                </li>
-                <li className="pt-2 text-xs text-gray-600">
-                  * Feriados com horário especial
-                </li>
-              </ul>
+              <p className="text-sm leading-relaxed text-gray-400">
+                <Clock className="mr-1.5 inline h-3.5 w-3.5" style={{ color: corPrimaria }} />
+                {horariosTexto}
+              </p>
+              <p className="mt-2 text-xs text-gray-500">
+                * Feriados com horário especial
+              </p>
             </div>
             <div>
-              <h4 className="mb-4 font-bold text-white">Endereço</h4>
-              <address className="text-sm leading-relaxed text-gray-500 not-italic">
-                <MapPin className="mr-1 inline h-3.5 w-3.5 text-emerald-400" />
-                R. Rui Barbosa, 603
-                <br />
-                Centro, Mirandópolis - SP
-                <br />
-                CEP 16800-000
+              <h4 className="mb-4 font-bold text-white">Contato & Endereço</h4>
+              <address className="text-sm leading-relaxed text-gray-400 not-italic">
+                <MapPin
+                  className="mr-1.5 inline h-3.5 w-3.5"
+                  style={{ color: corPrimaria }}
+                />
+                {enderecoContato}
               </address>
-              <p className="mt-3 text-sm text-gray-500">
-                <Phone className="mr-1 inline h-3.5 w-3.5 text-emerald-400" /> (18)
-                98109-3334
+              <p className="mt-3 text-sm text-gray-400">
+                <Phone
+                  className="mr-1.5 inline h-3.5 w-3.5"
+                  style={{ color: corPrimaria }}
+                />{' '}
+                {whatsappContato}
               </p>
             </div>
           </div>
-          <div className="border-t border-gray-800 pt-6 text-center text-xs text-gray-600">
+          <div className="border-t border-white/10 pt-6 text-center text-xs text-gray-500">
             <p>
               © {new Date().getFullYear()} {nomeAcademia}. Todos os direitos
               reservados.
@@ -830,7 +906,8 @@ export default function SiteInstitucional() {
       {/* ---------- WhatsApp float ---------- */}
       <button
         onClick={abrirLead}
-        className="fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-green-500 text-white shadow-xl shadow-green-500/30 transition hover:scale-105 hover:bg-green-600 md:bottom-6"
+        className="fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition hover:scale-105 hover:brightness-110 md:bottom-6"
+        style={{ backgroundColor: corPrimaria }}
         aria-label="Fale conosco pelo WhatsApp"
       >
         <MessageCircle className="h-7 w-7" />
