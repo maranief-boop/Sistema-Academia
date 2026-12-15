@@ -541,8 +541,9 @@ export default function PortalAluno() {
         { p_cpf: cpfDigitos, p_pin: pinDigitos }
       )
 
-      if (!rpcError && rpcData) {
-        alunoAutenticado = sanitizarAluno(rpcData)
+      const registroRpc = Array.isArray(rpcData) ? rpcData[0] : rpcData
+      if (!rpcError && registroRpc) {
+        alunoAutenticado = sanitizarAluno(registroRpc)
       } else if (rpcError) {
         const msg = String(rpcError.message || '')
         const rpcAusente =
@@ -791,8 +792,9 @@ export default function PortalAluno() {
           p_novo_cpf: perfilDados.cpf.trim()
         }
       )
-      if (!rpcError && rpcData) {
-        atualizadoAluno = sanitizarAluno(rpcData)
+      const registroPerfil = Array.isArray(rpcData) ? rpcData[0] : rpcData
+      if (!rpcError && registroPerfil) {
+        atualizadoAluno = sanitizarAluno(registroPerfil)
       } else if (rpcError) {
         const msg = String(rpcError.message || '')
         const rpcAusente =
@@ -905,11 +907,12 @@ export default function PortalAluno() {
       if (erroAluno) throw new Error(erroAluno.message)
     }
 
+    const registroPag = Array.isArray(rpcData) ? rpcData[0] : rpcData
     const novoAluno = sanitizarAluno({
       ...aluno,
-      status_pagamento: rpcData?.status_pagamento || 'em_dia',
-      data_ultimo_pagamento: rpcData?.data_ultimo_pagamento || hoje,
-      forma_pagamento: rpcData?.forma_pagamento || (forma === 'pix' ? 'Pix' : 'Cartão')
+      status_pagamento: registroPag?.status_pagamento || 'em_dia',
+      data_ultimo_pagamento: registroPag?.data_ultimo_pagamento || hoje,
+      forma_pagamento: registroPag?.forma_pagamento || (forma === 'pix' ? 'Pix' : 'Cartão')
     })
     const nova: Sessao = {
       aluno: novoAluno,

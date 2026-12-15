@@ -201,6 +201,7 @@ export default function SiteInstitucional() {
   const [consentimentoLgpd, setConsentimentoLgpd] = useState(false)
   const [disponibilidade, setDisponibilidade] = useState([])
   const [carregandoVagas, setCarregandoVagas] = useState(false)
+  const [erroAgendamento, setErroAgendamento] = useState('')
 
   const [altura, setAltura] = useState(175)
   const [peso, setPeso] = useState(80)
@@ -217,6 +218,11 @@ export default function SiteInstitucional() {
       try {
         const lista = await carregarDisponibilidade(dataAlvo)
         setDisponibilidade(lista)
+        setTurno((atual) => {
+          if (lista.some((s) => s.turno === atual)) return atual
+          const primeiro = TURNOS.find((t) => lista.some((s) => s.turno === t))
+          return primeiro || atual
+        })
       } finally {
         setCarregandoVagas(false)
       }
@@ -238,6 +244,7 @@ export default function SiteInstitucional() {
   const abrirLead = () => {
     setMenuAberto(false)
     setConfirmacaoLead(null)
+    setErroAgendamento('')
     setData((prev) => prev || hoje)
     setModalLead(true)
   }
@@ -246,6 +253,7 @@ export default function SiteInstitucional() {
     if (salvando) return
     setModalLead(false)
     setConfirmacaoLead(null)
+    setErroAgendamento('')
   }
 
   const enviarLead = async (evento) => {
@@ -263,6 +271,7 @@ export default function SiteInstitucional() {
       return toast('Aceite o consentimento de privacidade (LGPD) para continuar', 'aviso')
     }
 
+    setErroAgendamento('')
     setSalvando(true)
     const r = await agendarAula({
       nome: nomeLimpo,
@@ -276,6 +285,7 @@ export default function SiteInstitucional() {
     setSalvando(false)
 
     if (r.erro) {
+      setErroAgendamento(r.erro)
       toast(r.erro, 'erro')
       setHorario('')
       await atualizarVagas(data)
@@ -1047,7 +1057,10 @@ export default function SiteInstitucional() {
                             key={slot.hora}
                             type="button"
                             disabled={lotado}
-                            onClick={() => setHorario(slot.hora)}
+                            onClick={() => {
+                              setHorario(slot.hora)
+                              setErroAgendamento('')
+                            }}
                             className={`flex flex-col items-center justify-center rounded-xl border px-3 py-2 text-xs transition ${
                               lotado
                                 ? 'cursor-not-allowed border-gray-800 bg-zinc-900/70 text-gray-600'
@@ -1070,9 +1083,7 @@ export default function SiteInstitucional() {
                               }`}
                             >
                               {lotado
-                                ? slot.max_vagas === 1
-                                  ? 'Reservado'
-                                  : 'Lotado'
+                                ? 'Lotado'
                                 : slot.max_vagas > 1
                                   ? `${slot.vagas_restantes} ${
                                       slot.vagas_restantes === 1 ? 'vaga' : 'vagas'
@@ -1113,6 +1124,13 @@ export default function SiteInstitucional() {
                     avaliação e contato pela equipe da academia (LGPD). *
                   </span>
                 </label>
+
+                {/* Erro amigável inline (ex.: concorrência de vaga) */}
+                {erroAgendamento && (
+                  <div className="rounded-xl border border-red-500/40 bg-red-500/15 px-3.5 py-2.5 text-xs font-semibold text-red-200">
+                    {erroAgendamento}
+                  </div>
+                )}
 
                 <button
                   type="submit"

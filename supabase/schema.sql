@@ -695,54 +695,63 @@ alter table public.horarios_agendamento enable row level security;
 -- Política: Gestor autenticado (role = 'authenticated') tem acesso total
 -- ---------------------------------------------------------------------
 -- Alunos
+drop policy if exists "Gestor: acesso total a alunos" on public.alunos;
 create policy "Gestor: acesso total a alunos"
   on public.alunos for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Treinos
+drop policy if exists "Gestor: acesso total a treinos" on public.treinos;
 create policy "Gestor: acesso total a treinos"
   on public.treinos for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Checkins
+drop policy if exists "Gestor: acesso total a checkins" on public.checkins;
 create policy "Gestor: acesso total a checkins"
   on public.checkins for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Histórico de treinos
+drop policy if exists "Gestor: acesso total a historico_treinos" on public.historico_treinos;
 create policy "Gestor: acesso total a historico_treinos"
   on public.historico_treinos for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Pagamentos
+drop policy if exists "Gestor: acesso total a pagamentos" on public.pagamentos;
 create policy "Gestor: acesso total a pagamentos"
   on public.pagamentos for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Avaliações
+drop policy if exists "Gestor: acesso total a avaliacoes" on public.avaliacoes;
 create policy "Gestor: acesso total a avaliacoes"
   on public.avaliacoes for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Leads (CRM)
+drop policy if exists "Gestor: acesso total a leads" on public.leads;
 create policy "Gestor: acesso total a leads"
   on public.leads for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Macrociclo
+drop policy if exists "Gestor: acesso total a macrociclo" on public.macrociclo;
 create policy "Gestor: acesso total a macrociclo"
   on public.macrociclo for all
   using (auth.role() = 'authenticated')
   with check (auth.role() = 'authenticated');
 
 -- Configurações
+drop policy if exists "Gestor: acesso total a configuracoes" on public.configuracoes;
 create policy "Gestor: acesso total a configuracoes"
   on public.configuracoes for all
   using (auth.role() = 'authenticated')
@@ -761,6 +770,7 @@ create policy "Todos: leitura de horarios_agendamento"
   using (true);
 
 -- Exercícios base (somente leitura para todos)
+drop policy if exists "Todos: leitura de exercicios_base" on public.exercicios_base;
 create policy "Todos: leitura de exercicios_base"
   on public.exercicios_base for select
   using (true);
@@ -776,51 +786,61 @@ drop policy if exists "Aluno: leitura propria" on public.alunos;
 drop policy if exists "Aluno: atualizar perfil" on public.alunos;
 
 -- Portal: Alunos podem inserir checkins
+drop policy if exists "Aluno: inserir checkin" on public.checkins;
 create policy "Aluno: inserir checkin"
   on public.checkins for insert
   with check (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler seus próprios checkins
+drop policy if exists "Aluno: ler checkins" on public.checkins;
 create policy "Aluno: ler checkins"
   on public.checkins for select
   using (auth.role() = 'anon');
 
 -- Portal: Alunos podem inserir histórico de treinos
+drop policy if exists "Aluno: inserir historico" on public.historico_treinos;
 create policy "Aluno: inserir historico"
   on public.historico_treinos for insert
   with check (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler seu próprio histórico
+drop policy if exists "Aluno: ler historico" on public.historico_treinos;
 create policy "Aluno: ler historico"
   on public.historico_treinos for select
   using (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler seus próprios treinos
+drop policy if exists "Aluno: ler treinos" on public.treinos;
 create policy "Aluno: ler treinos"
   on public.treinos for select
   using (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler seu macrociclo
+drop policy if exists "Aluno: ler macrociclo" on public.macrociclo;
 create policy "Aluno: ler macrociclo"
   on public.macrociclo for select
   using (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler seus pagamentos
+drop policy if exists "Aluno: ler pagamentos" on public.pagamentos;
 create policy "Aluno: ler pagamentos"
   on public.pagamentos for select
   using (auth.role() = 'anon');
 
 -- Portal: Alunos podem inserir pagamentos (auto-registro)
+drop policy if exists "Aluno: inserir pagamento" on public.pagamentos;
 create policy "Aluno: inserir pagamento"
   on public.pagamentos for insert
   with check (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler sua avaliação
+drop policy if exists "Aluno: ler avaliacoes" on public.avaliacoes;
 create policy "Aluno: ler avaliacoes"
   on public.avaliacoes for select
   using (auth.role() = 'anon');
 
 -- Portal: Alunos podem ler configurações (identidade visual)
+drop policy if exists "Todos: ler configuracoes" on public.configuracoes;
 create policy "Todos: ler configuracoes"
   on public.configuracoes for select
   using (true);
@@ -828,6 +848,7 @@ create policy "Todos: ler configuracoes"
 -- ---------------------------------------------------------------------
 -- Política: Site Institucional — inserção de leads (captura)
 -- ---------------------------------------------------------------------
+drop policy if exists "Site: inserir leads" on public.leads;
 create policy "Site: inserir leads"
   on public.leads for insert
   with check (true);

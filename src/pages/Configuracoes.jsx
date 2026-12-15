@@ -305,7 +305,7 @@ export default function Configuracoes() {
               onChange={(e) =>
                 setNovoHorario((p) => ({
                   ...p,
-                  max_vagas: Math.max(1, Number(e.target.value) || 1)
+                  max_vagas: e.target.value
                 }))
               }
             />
@@ -381,7 +381,7 @@ export default function Configuracoes() {
                                   onChange={(e) =>
                                     setEdicaoHorario((p) => ({
                                       ...p,
-                                      max_vagas: Math.max(1, Number(e.target.value) || 1)
+                                      max_vagas: e.target.value
                                     }))
                                   }
                                   className="w-20 py-1.5 text-xs"
