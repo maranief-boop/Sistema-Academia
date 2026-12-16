@@ -4,7 +4,7 @@
 // e macrociclo. Visual glassmorphism sobre foto de academia.
 // =====================================================================
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { useApp } from '../context/AppContext'
 import { useToast } from '../components/Toast'
@@ -239,11 +239,13 @@ function ModalExpandido({
 
 // Fundo da academia + sobreposição escura em gradiente para leitura fluida
 function FundoAcademia() {
+  const { config } = useApp()
+  const bgUrl = config.hero_bg_url || fundoAcademia
   return (
     <>
       <div
         className="fixed inset-0 -scale-105 bg-cover bg-center bg-no-repeat blur-[6px] brightness-75"
-        style={{ backgroundImage: `url(${fundoAcademia})` }}
+        style={{ backgroundImage: `url(${bgUrl})` }}
         aria-hidden
       />
       <div
@@ -1356,106 +1358,120 @@ export default function PortalAluno() {
   // TELA DE LOGIN
   // ===================================================================
   if (!aluno) {
+    const bgLogin = config.hero_bg_url || fundoAcademia
+    const corPrimaria = config.cor_primaria || '#16a34a'
+
     return (
-      <div className="relative min-h-screen bg-black/60 text-white">
-        <FundoAcademia />
-        <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-md flex-col justify-center px-5 py-10">
+      <div
+        className="relative flex min-h-screen w-full items-center justify-center bg-cover bg-center bg-no-repeat p-4 text-white"
+        style={
+          {
+            backgroundImage: `url(${bgLogin})`,
+            '--cor-primaria': corPrimaria
+          } as CSSProperties
+        }
+      >
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/85 via-black/75 to-black/85"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/15 bg-zinc-950/80 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
           {/* Marca / logo pulsante */}
-          <div className="mb-8 text-center">
-            <div className="mb-5">
+          <div className="mb-6 text-center">
+            <div className="mb-4">
               <LogoPulsante />
             </div>
-            <h1 className="text-2xl font-extrabold tracking-tight drop-shadow-md">
+            <h1 className="text-2xl font-extrabold tracking-tight text-white drop-shadow-md">
               {config.nome_academia}
             </h1>
-            <p className="mt-1 text-sm font-medium text-white/75">{SLOGAN}</p>
+            <p className="mt-1 text-sm font-medium text-zinc-200">{SLOGAN}</p>
           </div>
 
-          {/* Formulário (vidro) */}
+          {/* Formulário */}
           <form onSubmit={entrar} className="space-y-4">
-            <div className={`${VIDRO} space-y-3.5 p-5`}>
-              <div>
-                <label
-                  htmlFor="cpf-aluno"
-                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/75"
-                >
-                  CPF
-                </label>
-                <div className="relative">
-                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
-                  <input
-                    id="cpf-aluno"
-                    value={identificador}
-                    onChange={(e) => setIdentificador(formatarCpf(e.target.value))}
-                    placeholder="000.000.000-00"
-                    inputMode="numeric"
-                    autoComplete="username"
-                    maxLength={14}
-                    className="w-full rounded-xl border border-white/15 bg-zinc-950/75 py-3 pl-9 pr-3 text-sm text-white outline-none transition backdrop-blur placeholder:text-white/45 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="pin-aluno"
-                  className="mb-1 block text-xs font-semibold uppercase tracking-wide text-white/75"
-                >
-                  PIN de acesso (4 a 6 dígitos)
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/50" />
-                  <input
-                    id="pin-aluno"
-                    type={mostrarPin ? 'text' : 'password'}
-                    value={pin}
-                    onChange={(e) =>
-                      setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
-                    }
-                    placeholder="••••"
-                    inputMode="numeric"
-                    autoComplete="current-password"
-                    maxLength={6}
-                    className="w-full rounded-xl border border-white/15 bg-zinc-950/75 py-3 pl-9 pr-10 text-sm tracking-widest text-white outline-none transition backdrop-blur placeholder:tracking-normal placeholder:text-white/45 focus:border-primary-400 focus:ring-2 focus:ring-primary-500/30"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setMostrarPin((v) => !v)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-white/60 transition hover:text-white"
-                    aria-label={mostrarPin ? 'Ocultar PIN' : 'Mostrar PIN'}
-                  >
-                    {mostrarPin ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {erro && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2.5 text-sm text-red-200">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{erro}</span>
-                </div>
-              )}
-
-              <button
-                type="submit"
-                disabled={buscando}
-                className="mt-1 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-primary-500 to-primary-700 py-3.5 text-sm font-bold text-white shadow-lg shadow-primary-900/50 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-60"
+            <div>
+              <label
+                htmlFor="cpf-aluno"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-200"
               >
-                {buscando ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <User className="h-4 w-4" />
-                )}
-                {buscando ? 'Verificando...' : 'Entrar no meu espaço'}
-              </button>
+                CPF
+              </label>
+              <div className="relative">
+                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <input
+                  id="cpf-aluno"
+                  value={identificador}
+                  onChange={(e) => setIdentificador(formatarCpf(e.target.value))}
+                  placeholder="000.000.000-00"
+                  inputMode="numeric"
+                  autoComplete="username"
+                  maxLength={14}
+                  className="w-full rounded-xl border border-white/20 bg-zinc-900/90 py-3 pl-10 pr-4 text-sm text-white transition [color-scheme:dark] placeholder:text-zinc-400 focus:border-[var(--cor-primaria)] focus:outline-none"
+                />
+              </div>
             </div>
+
+            <div>
+              <label
+                htmlFor="pin-aluno"
+                className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-200"
+              >
+                PIN de acesso (4 a 6 dígitos)
+              </label>
+              <div className="relative">
+                <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <input
+                  id="pin-aluno"
+                  type={mostrarPin ? 'text' : 'password'}
+                  value={pin}
+                  onChange={(e) =>
+                    setPin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                  placeholder="••••"
+                  inputMode="numeric"
+                  autoComplete="current-password"
+                  maxLength={6}
+                  className="w-full rounded-xl border border-white/20 bg-zinc-900/90 py-3 pl-10 pr-11 text-sm tracking-widest text-white transition [color-scheme:dark] placeholder:tracking-normal placeholder:text-zinc-400 focus:border-[var(--cor-primaria)] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMostrarPin((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1 text-zinc-400 transition hover:text-white"
+                  aria-label={mostrarPin ? 'Ocultar PIN' : 'Mostrar PIN'}
+                >
+                  {mostrarPin ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {erro && (
+              <div className="flex items-start gap-2 rounded-xl border border-red-400/40 bg-red-500/20 px-3 py-2.5 text-sm text-red-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{erro}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={buscando}
+              className="flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-sm font-bold text-white shadow-lg transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
+              style={{ backgroundColor: corPrimaria }}
+            >
+              {buscando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <User className="h-4 w-4" />
+              )}
+              {buscando ? 'Verificando...' : 'Entrar no meu espaço'}
+            </button>
           </form>
 
-          <p className="mt-4 text-center text-xs text-white/60">
+          <p className="mt-5 text-center text-xs text-zinc-300">
             Acesso exclusivo para alunos cadastrados · CPF + PIN.
           </p>
         </div>
