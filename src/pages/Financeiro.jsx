@@ -70,6 +70,8 @@ export default function Financeiro() {
   const [filtro, setFiltro] = useState('todos')
   const [modalAberto, setModalAberto] = useState(false)
   const [alunoEditando, setAlunoEditando] = useState(null)
+  const [salvandoModal, setSalvandoModal] = useState(false)
+  const [erroModal, setErroModal] = useState('')
 
   // ----- Receita (regra unificada com Dashboard) -----
   // Soma plano_valor de todos os alunos com status_pagamento !== 'inadimplente',
@@ -161,19 +163,30 @@ export default function Financeiro() {
 
   const atualizarForma = async (aluno, forma) => {
     try {
-      await atualizar(aluno.id, { forma_pagamento: forma })
+      await atualizar(aluno.id, { forma_pagamento: forma || null })
     } catch (e) {
       toast(e.message || 'Erro ao salvar forma de pagamento.', 'erro')
     }
   }
 
   const salvarEdicao = async (payload) => {
+    setSalvandoModal(true)
+    setErroModal('')
     try {
       await atualizar(alunoEditando.id, payload)
       toast('Dados financeiros atualizados.')
       setModalAberto(false)
     } catch (e) {
-      toast(e.message || 'Erro ao atualizar.', 'erro')
+      const msg = [
+        e?.message || 'Erro ao atualizar.',
+        e?.details && !String(e?.message || '').includes(e.details) ? e.details : null
+      ]
+        .filter(Boolean)
+        .join(' — ')
+      setErroModal(msg)
+      toast(msg, 'erro')
+    } finally {
+      setSalvandoModal(false)
     }
   }
 
@@ -359,6 +372,7 @@ export default function Financeiro() {
                     <button
                       onClick={() => {
                         setAlunoEditando(aluno)
+                        setErroModal('')
                         setModalAberto(true)
                       }}
                       className="rounded-xl p-2 text-zinc-500 transition hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
@@ -392,7 +406,8 @@ export default function Financeiro() {
           inicial={alunoEditando}
           onSalvar={salvarEdicao}
           onCancelar={() => setModalAberto(false)}
-          salvando={false}
+          salvando={salvandoModal}
+          erroApi={erroModal}
         />
         <div className="mt-4 rounded-xl bg-zinc-100 p-3 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
           <p className="font-semibold">Dica:</p>

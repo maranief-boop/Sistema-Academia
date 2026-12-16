@@ -27,6 +27,7 @@ export default function Alunos() {
   const [alunoHistorico, setAlunoHistorico] = useState(null)
   const [alunoAvaliacao, setAlunoAvaliacao] = useState(null)
   const [salvando, setSalvando] = useState(false)
+  const [erroModal, setErroModal] = useState('')
 
   const filtrados = useMemo(() => {
     const termo = busca.trim().toLowerCase()
@@ -46,16 +47,19 @@ export default function Alunos() {
 
   const abrirNovo = () => {
     setAlunoEditando(null)
+    setErroModal('')
     setModalAberto(true)
   }
 
   const abrirEdicao = (aluno) => {
     setAlunoEditando(aluno)
+    setErroModal('')
     setModalAberto(true)
   }
 
   const salvar = async (payload) => {
     setSalvando(true)
+    setErroModal('')
     try {
       if (alunoEditando) {
         await atualizar(alunoEditando.id, payload)
@@ -66,7 +70,14 @@ export default function Alunos() {
       }
       setModalAberto(false)
     } catch (e) {
-      toast(e.message || 'Erro ao salvar aluno.', 'erro')
+      const msg = [
+        e?.message || 'Erro ao salvar aluno.',
+        e?.details && !String(e?.message || '').includes(e.details) ? e.details : null
+      ]
+        .filter(Boolean)
+        .join(' — ')
+      setErroModal(msg)
+      toast(msg, 'erro')
     } finally {
       setSalvando(false)
     }
@@ -226,6 +237,7 @@ export default function Alunos() {
         <FormAluno
           inicial={alunoEditando}
           salvando={salvando}
+          erroApi={erroModal}
           onSalvar={salvar}
           onCancelar={() => setModalAberto(false)}
         />

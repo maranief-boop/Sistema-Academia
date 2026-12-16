@@ -6,6 +6,8 @@ import { Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { Button, Input, Label, Select } from './ui'
 import { paraInputDate } from '../utils/format'
 
+const STATUS_PAGAMENTO_VALIDOS = ['em_dia', 'vencendo', 'inadimplente']
+
 const ALUNO_VAZIO = {
   nome: '',
   telefone: '',
@@ -16,15 +18,25 @@ const ALUNO_VAZIO = {
   status_pagamento: 'em_dia'
 }
 
-export default function FormAluno({ inicial = null, salvando, onSalvar, onCancelar }) {
+export default function FormAluno({
+  inicial = null,
+  salvando,
+  erroApi = '',
+  onSalvar,
+  onCancelar
+}) {
   const [form, setForm] = useState(
     inicial
       ? {
-          ...ALUNO_VAZIO,
-          ...inicial,
+          nome: inicial.nome || '',
+          telefone: inicial.telefone || '',
+          cpf: inicial.cpf || '',
           pin: inicial.pin || '',
           plano_valor: inicial.plano_valor != null ? String(inicial.plano_valor) : '',
-          data_vencimento: paraInputDate(inicial.data_vencimento)
+          data_vencimento: paraInputDate(inicial.data_vencimento),
+          status_pagamento: STATUS_PAGAMENTO_VALIDOS.includes(inicial.status_pagamento)
+            ? inicial.status_pagamento
+            : 'em_dia'
         }
       : ALUNO_VAZIO
   )
@@ -44,7 +56,8 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
     if (!form.nome.trim()) e.nome = 'Informe o nome do aluno'
     if (form.pin.trim() && !/^\d{4,6}$/.test(form.pin.trim()))
       e.pin = 'O PIN deve ter de 4 a 6 dígitos numéricos'
-    if (form.plano_valor === '' || Number(form.plano_valor) < 0)
+    const valorNum = Number(String(form.plano_valor || 0).replace(',', '.'))
+    if (form.plano_valor === '' || !Number.isFinite(valorNum) || valorNum < 0)
       e.plano_valor = 'Valor inválido'
     setErros(e)
     return Object.keys(e).length === 0
@@ -53,14 +66,18 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
   const enviar = (ev) => {
     ev.preventDefault()
     if (!validar()) return
+    const valorNum = Number(String(form.plano_valor || 0).replace(',', '.'))
+    const statusLimpo = STATUS_PAGAMENTO_VALIDOS.includes(form.status_pagamento)
+      ? form.status_pagamento
+      : 'em_dia'
     onSalvar({
       nome: form.nome.trim(),
-      telefone: form.telefone.trim(),
-      cpf: form.cpf.trim(),
+      telefone: form.telefone.trim() || null,
+      cpf: form.cpf.trim() || null,
       pin: form.pin.trim() || null,
-      plano_valor: Number(form.plano_valor || 0),
+      plano_valor: Number.isFinite(valorNum) && valorNum >= 0 ? valorNum : 0,
       data_vencimento: form.data_vencimento || null,
-      status_pagamento: form.status_pagamento
+      status_pagamento: statusLimpo
     })
   }
 
@@ -176,6 +193,12 @@ export default function FormAluno({ inicial = null, salvando, onSalvar, onCancel
           </Select>
         </div>
       </div>
+
+      {erroApi && (
+        <div className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          {erroApi}
+        </div>
+      )}
 
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variante="secundario" onClick={onCancelar}>
