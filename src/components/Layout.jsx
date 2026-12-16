@@ -193,6 +193,7 @@ export default function Layout({ auth }) {
               href="/aluno"
               target="_blank"
               rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
               className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
               title="Abrir o Portal do Aluno em nova aba"
             >
@@ -249,6 +250,7 @@ export default function Layout({ auth }) {
                 href="/aluno"
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
                 className="rounded-lg p-2 text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 title="Portal do Aluno"
               >

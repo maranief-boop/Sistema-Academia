@@ -1,6 +1,6 @@
 /* Service Worker do PWA — cache apenas para assets estáticos.
    Rotas de navegação (/aluno, /app, /) nunca usam cache HTML obsoleto. */
-const CACHE = 'sistema-academia-v7'
+const CACHE = 'sistema-academia-v8'
 
 self.addEventListener('install', () => {
   self.skipWaiting()
