@@ -41,9 +41,15 @@ export function useAuth() {
       password: senha
     })
     if (error) {
-      const msg = error.message.includes('Invalid login')
-        ? 'Email ou senha incorretos.'
-        : error.message
+      const texto = error.message || ''
+      const credencialInvalida =
+        error.status === 400 ||
+        /invalid login|invalid credentials/i.test(texto)
+      const msg = texto.toLowerCase().includes('email not confirmed')
+        ? 'E-mail ainda não confirmado. Verifique sua caixa de entrada.'
+        : credencialInvalida
+          ? 'E-mail ou senha inválidos.'
+          : texto
       setErro(msg)
       throw new Error(msg)
     }
@@ -90,6 +96,7 @@ export function useAuth() {
     usuario,
     carregando,
     erro,
+    setErro,
     login,
     cadastrar,
     logout,

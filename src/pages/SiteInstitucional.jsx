@@ -33,8 +33,9 @@ import {
 } from 'lucide-react'
 import { useAgendaSite } from '../hooks/useAgendaSite'
 import { useToast } from '../components/Toast'
-import { useApp } from '../context/AppContext'
+import { MODALIDADES_PADRAO, useApp } from '../context/AppContext'
 import { OBJETIVOS_AGENDAMENTO, TURNOS } from '../utils/leads'
+import { obterIconeModalidade } from '../utils/modalidades'
 import { abrirWhatsApp, linkWhatsApp } from '../utils/whatsapp'
 import { dataParaInput } from '../utils/format'
 import fundoAcademia from '../assets/fundo.png'
@@ -94,13 +95,23 @@ export default function SiteInstitucional() {
         : [],
     [config.galeria_fotos]
   )
+  const modalidadesAtivas = useMemo(
+    () =>
+      Array.isArray(config.modalidades) && config.modalidades.length > 0
+        ? config.modalidades
+        : MODALIDADES_PADRAO,
+    [config.modalidades]
+  )
 
   useEffect(() => {
     const origem = window.location.origin
     const urlSite = `${origem}/`
     const imagemOg = config.hero_bg_url || `${origem}/fundo.png`
     const titulo = `${nomeAcademia} | Musculação, HIIT e Aulas Coletivas`
-    const descricao = `${subtituloHero}`.slice(0, 160)
+    const titulosModalidades = modalidadesAtivas.map((m) => m.titulo).filter(Boolean)
+    const resumoModalidades =
+      titulosModalidades.length > 0 ? `Modalidades: ${titulosModalidades.join(', ')}. ` : ''
+    const descricao = `${resumoModalidades}${subtituloHero}`.slice(0, 160)
 
     document.title = titulo
 
@@ -147,7 +158,7 @@ export default function SiteInstitucional() {
       '@context': 'https://schema.org',
       '@type': 'ExerciseGym',
       name: nomeAcademia,
-      description: subtituloHero,
+      description: `${resumoModalidades}${subtituloHero}`.trim(),
       url: urlSite,
       image: imagemOg,
       telephone: whatsappContato,
@@ -160,37 +171,25 @@ export default function SiteInstitucional() {
       hasOfferCatalog: {
         '@type': 'OfferCatalog',
         name: 'Modalidades',
-        itemListElement: [
-          {
-            '@type': 'Offer',
-            itemOffered: {
-              '@type': 'Service',
-              name: 'Musculação e Hipertrofia',
-              description:
-                'Anilhas olímpicas, máquinas articuladas e treino personalizado com acompanhamento profissional.'
-            }
-          },
-          {
-            '@type': 'Offer',
-            itemOffered: {
-              '@type': 'Service',
-              name: 'Treinamento HIIT',
-              description:
-                'Treinos intervalados de alta intensidade de 30 minutos para queima calórica acelerada.'
-            }
-          },
-          {
-            '@type': 'Offer',
-            itemOffered: {
-              '@type': 'Service',
-              name: 'Aulas Coletivas',
-              description: 'Jump, Spinning, Ginástica Localizada e Alongamento.'
-            }
+        itemListElement: modalidadesAtivas.map((m) => ({
+          '@type': 'Offer',
+          itemOffered: {
+            '@type': 'Service',
+            name: m.titulo,
+            description: m.descricao || m.texto || ''
           }
-        ]
+        }))
       }
     })
-  }, [nomeAcademia, subtituloHero, whatsappContato, enderecoContato, horariosTexto, config.hero_bg_url])
+  }, [
+    nomeAcademia,
+    subtituloHero,
+    whatsappContato,
+    enderecoContato,
+    horariosTexto,
+    config.hero_bg_url,
+    modalidadesAtivas
+  ])
 
   const hoje = dataParaInput(new Date())
 
@@ -513,55 +512,42 @@ export default function SiteInstitucional() {
               Do clássico ao moderno, temos a modalidade certa para seu objetivo.
             </p>
           </div>
-          <div className="grid gap-8 md:grid-cols-3">
-            {[
-              {
-                icone: Dumbbell,
-                titulo: 'Musculação e Hipertrofia',
-                texto:
-                  'Equipamentos modernos e acompanhamento profissional para ganho de massa muscular, definição e força.',
-                itens: ['Anilhas olímpicas', 'Máquinas articuladas', 'Treino personalizado']
-              },
-              {
-                icone: Flame,
-                titulo: 'Treinamento HIIT',
-                texto:
-                  'Queima de gordura rápida com treinos intervalados de alta intensidade. Resultados visíveis em poucas semanas.',
-                itens: ['Queima calórica acelerada', 'Treinos de 30 min', 'Metabolismo elevado']
-              },
-              {
-                icone: Users,
-                titulo: 'Aulas Coletivas',
-                texto:
-                  'Jump, Spinning, Ginástica Localizada e muito mais. Energia coletiva que motiva e transforma.',
-                itens: ['Jump', 'Spinning', 'Localizada + Alongamento']
-              }
-            ].map((m) => (
-              <div
-                key={m.titulo}
-                className="rounded-2xl border border-white/10 bg-black/30 p-8 text-center transition hover:-translate-y-1 hover:border-white/25"
-              >
+          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
+            {modalidadesAtivas.map((m, idx) => {
+              const Icone = obterIconeModalidade(m.icone)
+              const itens = Array.isArray(m.itens) ? m.itens.filter(Boolean).slice(0, 4) : []
+              const texto = m.descricao || m.texto || ''
+              return (
                 <div
-                  className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full text-3xl"
-                  style={{ backgroundColor: `${corPrimaria}22`, color: corPrimaria }}
+                  key={`${m.titulo}-${idx}`}
+                  className="rounded-2xl border border-white/10 bg-black/30 p-8 text-center transition hover:-translate-y-1 hover:border-white/25"
                 >
-                  <m.icone className="h-7 w-7" />
+                  <div
+                    className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full text-3xl"
+                    style={{ backgroundColor: `${corPrimaria}22`, color: corPrimaria }}
+                  >
+                    <Icone className="h-7 w-7" />
+                  </div>
+                  <h3 className="mb-3 text-xl font-bold text-white">{m.titulo}</h3>
+                  {texto && (
+                    <p className="mb-5 text-sm leading-relaxed text-gray-400">{texto}</p>
+                  )}
+                  {itens.length > 0 && (
+                    <ul className="space-y-1.5 text-xs text-gray-400">
+                      {itens.map((i, itemIdx) => (
+                        <li key={`${i}-${itemIdx}`}>
+                          <CheckCircle2
+                            className="mr-1.5 inline h-3.5 w-3.5"
+                            style={{ color: corPrimaria }}
+                          />
+                          {i}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                <h3 className="mb-3 text-xl font-bold text-white">{m.titulo}</h3>
-                <p className="mb-5 text-sm leading-relaxed text-gray-400">{m.texto}</p>
-                <ul className="space-y-1.5 text-xs text-gray-400">
-                  {m.itens.map((i) => (
-                    <li key={i}>
-                      <CheckCircle2
-                        className="mr-1.5 inline h-3.5 w-3.5"
-                        style={{ color: corPrimaria }}
-                      />
-                      {i}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       </section>
@@ -854,13 +840,13 @@ export default function SiteInstitucional() {
             <div>
               <h4 className="mb-4 font-bold text-white">Modalidades</h4>
               <ul className="space-y-2.5 text-sm text-gray-400">
-                {['Musculação', 'HIIT', 'Jump', 'Spinning', 'Localizada'].map((m) => (
-                  <li key={m}>
+                {modalidadesAtivas.map((m, idx) => (
+                  <li key={`${m.titulo}-${idx}`}>
                     <button
                       onClick={() => rolarPara('modalidades')}
-                      className="transition-colors hover:text-white"
+                      className="text-left transition-colors hover:text-white"
                     >
-                      {m}
+                      {m.titulo}
                     </button>
                   </li>
                 ))}
@@ -903,14 +889,29 @@ export default function SiteInstitucional() {
         </div>
       </footer>
 
-      {/* ---------- WhatsApp float ---------- */}
+      {/* ---------- WhatsApp float (verde oficial + pulso contínuo) ---------- */}
       <button
+        type="button"
         onClick={abrirLead}
-        className="fixed bottom-24 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition hover:scale-105 hover:brightness-110 md:bottom-6"
-        style={{ backgroundColor: corPrimaria }}
+        className="group fixed bottom-6 right-6 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#25D366] text-white shadow-[0_8px_28px_rgba(37,211,102,0.45)] transition duration-300 hover:scale-105 hover:bg-[#20BA5A] focus:outline-none focus:ring-4 focus:ring-[#25D366]/40"
         aria-label="Fale conosco pelo WhatsApp"
+        title="Agendar ou falar pelo WhatsApp"
       >
-        <MessageCircle className="h-7 w-7" />
+        <span
+          className="pointer-events-none absolute inset-0 animate-ping rounded-full bg-[#25D366]/60"
+          aria-hidden="true"
+        />
+        <span
+          className="pointer-events-none absolute -inset-1 rounded-full bg-[#25D366]/25 blur-sm"
+          aria-hidden="true"
+        />
+        <svg
+          viewBox="0 0 32 32"
+          className="relative h-7 w-7 fill-white"
+          aria-hidden="true"
+        >
+          <path d="M16.002 3C8.82 3 3 8.82 3 16c0 2.29.6 4.53 1.74 6.51L3 29l6.66-1.72A12.94 12.94 0 0 0 16.002 29C23.18 29 29 23.18 29 16S23.18 3 16.002 3zm0 23.62c-2.06 0-4.08-.56-5.85-1.61l-.42-.25-3.95 1.02 1.05-3.85-.27-.44A10.58 10.58 0 0 1 5.38 16c0-5.86 4.77-10.62 10.622-10.62 5.86 0 10.62 4.76 10.62 10.62 0 5.85-4.76 10.62-10.62 10.62zm5.82-7.95c-.32-.16-1.88-.93-2.17-1.03-.29-.11-.5-.16-.71.16-.21.32-.82 1.03-1.01 1.24-.18.21-.37.24-.69.08-.32-.16-1.34-.49-2.55-1.58-.94-.84-1.58-1.88-1.76-2.2-.19-.32-.02-.49.14-.65.14-.14.32-.37.48-.56.16-.18.21-.32.32-.53.1-.21.05-.4-.03-.56-.08-.16-.71-1.72-.98-2.35-.26-.62-.52-.54-.71-.55h-.61c-.21 0-.56.08-.85.4-.29.32-1.12 1.09-1.12 2.66 0 1.56 1.14 3.07 1.3 3.28.16.21 2.24 3.42 5.43 4.8.76.33 1.35.52 1.81.67.76.24 1.45.21 2 .12.61-.09 1.88-.77 2.14-1.51.27-.74.27-1.38.19-1.51-.08-.13-.29-.21-.61-.37z" />
+        </svg>
       </button>
 
       {/* ---------- Modal Agendar Aula / Avaliação ---------- */}

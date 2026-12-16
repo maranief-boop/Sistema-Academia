@@ -15,6 +15,7 @@ import {
   Pencil,
   Trash2,
   Check,
+  CheckCircle2,
   X,
   Users,
   Upload,
@@ -26,16 +27,22 @@ import {
   ArrowDown,
   Globe,
   Loader2,
-  Images
+  Images,
+  Dumbbell,
+  RotateCcw
 } from 'lucide-react'
-import { useApp } from '../context/AppContext'
+import { MODALIDADES_PADRAO, useApp } from '../context/AppContext'
 import { useAgendaSite, turnoPorHora } from '../hooks/useAgendaSite'
 import { supabase } from '../lib/supabase'
 import { useToast } from '../components/Toast'
 import { Button, Card, Input, Label, Select, Spinner } from '../components/ui'
 import { TURNOS } from '../utils/leads'
+import { ICONES_MODALIDADE, obterIconeModalidade } from '../utils/modalidades'
 
 const HEX_VALIDO = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
+const MAX_TAMANHO_IMAGEM_BYTES = 5 * 1024 * 1024 // 5 MB
+const TIPOS_IMAGEM_ACEITOS = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp']
+const EXTENSOES_IMAGEM_ACEITAS = ['png', 'jpg', 'jpeg', 'webp']
 
 function mapearConfigParaForm(config) {
   return {
@@ -48,28 +55,52 @@ function mapearConfigParaForm(config) {
     hero_bg_url: config.hero_bg_url || '',
     cor_primaria: config.cor_primaria || '#16a34a',
     cor_secundaria: config.cor_secundaria || '#0f0f0f',
-    galeria_fotos: Array.isArray(config.galeria_fotos) ? config.galeria_fotos : []
+    galeria_fotos: Array.isArray(config.galeria_fotos) ? config.galeria_fotos : [],
+    modalidades:
+      Array.isArray(config.modalidades) && config.modalidades.length > 0
+        ? config.modalidades.map((m) => ({
+            titulo: m.titulo || '',
+            descricao: m.descricao || '',
+            icone: m.icone || 'halter',
+            itens: Array.isArray(m.itens) ? m.itens.slice(0, 4) : []
+          }))
+        : MODALIDADES_PADRAO.map((m) => ({ ...m, itens: [...m.itens] }))
   }
 }
 
 async function enviarArquivoStorage(arquivo, pasta) {
   if (!arquivo) throw new Error('Nenhum arquivo selecionado.')
-  if (!arquivo.type.startsWith('image/')) {
-    throw new Error('Selecione apenas arquivos de imagem (PNG, JPG, WebP...).')
+  const extBruta = (arquivo.name.split('.').pop() || '').toLowerCase()
+  const tipoValido = TIPOS_IMAGEM_ACEITOS.includes((arquivo.type || '').toLowerCase())
+  const extValida = EXTENSOES_IMAGEM_ACEITAS.includes(extBruta)
+  if (!tipoValido && !extValida) {
+    throw new Error('Formato inválido. Envie apenas PNG, JPG, JPEG ou WEBP.')
   }
-  const ext = (arquivo.name.split('.').pop() || 'png').replace(/[^a-zA-Z0-9]/g, '')
+  if (arquivo.size > MAX_TAMANHO_IMAGEM_BYTES) {
+    const tamanhoMb = (arquivo.size / (1024 * 1024)).toFixed(1)
+    throw new Error(
+      `Imagem muito grande (${tamanhoMb} MB). O limite permitido é 5 MB.`
+    )
+  }
+
+  const ext = (extValida ? extBruta : 'png').replace(/[^a-zA-Z0-9]/g, '')
   const slug = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const caminho = `${pasta}/${slug}.${ext || 'png'}`
 
   const { error } = await supabase.storage
     .from('site-assets')
-    .upload(caminho, arquivo, { cacheControl: '3600', upsert: true })
+    .upload(caminho, arquivo, {
+      cacheControl: '3600',
+      upsert: true,
+      contentType: arquivo.type || undefined
+    })
 
   if (error) {
+    const detalhe = error.message || 'Falha desconhecida no Supabase Storage.'
     throw new Error(
-      error.message?.includes('Bucket not found')
-        ? 'Bucket "site-assets" não encontrado no Supabase Storage. Execute o schema.sql.'
-        : error.message || 'Falha no upload da imagem.'
+      detalhe.includes('Bucket not found')
+        ? `${detalhe} — crie o bucket "site-assets" executando o supabase/schema.sql.`
+        : detalhe
     )
   }
 
@@ -98,6 +129,8 @@ export default function Configuracoes() {
   const [enviandoGaleria, setEnviandoGaleria] = useState(false)
   const [novaFotoUrl, setNovaFotoUrl] = useState('')
   const [novaFotoLegenda, setNovaFotoLegenda] = useState('')
+  const [erroUpload, setErroUpload] = useState('')
+  const [abaAtiva, setAbaAtiva] = useState('identidade')
 
   // Sincroniza formulário quando as configurações do Supabase terminam de carregar
   useEffect(() => {
@@ -127,13 +160,16 @@ export default function Configuracoes() {
     const file = ev.target.files?.[0]
     ev.target.value = ''
     if (!file) return
+    setErroUpload('')
     setEnviandoLogo(true)
     try {
       const url = await enviarArquivoStorage(file, 'logo')
       set('logo_url', url)
-      toast('Logo enviada! Clique em "Salvar Identidade & Site" para publicar.')
+      toast('Logo enviada! Prévia atualizada — clique em "Salvar Identidade & Site" para publicar.')
     } catch (e) {
-      toast(e.message || 'Erro ao enviar logo.', 'erro')
+      const msg = e?.message || 'Erro ao enviar logo.'
+      setErroUpload(`Logo: ${msg}`)
+      toast(msg, 'erro')
     } finally {
       setEnviandoLogo(false)
     }
@@ -143,13 +179,16 @@ export default function Configuracoes() {
     const file = ev.target.files?.[0]
     ev.target.value = ''
     if (!file) return
+    setErroUpload('')
     setEnviandoHero(true)
     try {
       const url = await enviarArquivoStorage(file, 'hero')
       set('hero_bg_url', url)
-      toast('Imagem de fundo enviada! Clique em "Salvar Identidade & Site" para publicar.')
+      toast('Imagem de fundo enviada! Prévia atualizada — clique em "Salvar Identidade & Site" para publicar.')
     } catch (e) {
-      toast(e.message || 'Erro ao enviar imagem de fundo.', 'erro')
+      const msg = e?.message || 'Erro ao enviar imagem de fundo.'
+      setErroUpload(`Imagem de fundo (Hero): ${msg}`)
+      toast(msg, 'erro')
     } finally {
       setEnviandoHero(false)
     }
@@ -159,6 +198,7 @@ export default function Configuracoes() {
     const arquivos = Array.from(ev.target.files || [])
     ev.target.value = ''
     if (arquivos.length === 0) return
+    setErroUpload('')
     setEnviandoGaleria(true)
     try {
       const enviadas = []
@@ -172,7 +212,9 @@ export default function Configuracoes() {
       set('galeria_fotos', [...form.galeria_fotos, ...enviadas])
       toast(`${enviadas.length} foto(s) adicionada(s) à galeria! Clique em salvar para publicar.`)
     } catch (e) {
-      toast(e.message || 'Erro ao enviar fotos da galeria.', 'erro')
+      const msg = e?.message || 'Erro ao enviar fotos da galeria.'
+      setErroUpload(`Galeria: ${msg}`)
+      toast(msg, 'erro')
     } finally {
       setEnviandoGaleria(false)
     }
@@ -212,12 +254,104 @@ export default function Configuracoes() {
     )
   }
 
+  // ---------- Modalidades Ofertadas ----------
+  const adicionarModalidade = () => {
+    set('modalidades', [
+      ...form.modalidades,
+      { titulo: '', descricao: '', icone: 'halter', itens: [''] }
+    ])
+  }
+
+  const atualizarModalidade = (idx, patch) => {
+    set(
+      'modalidades',
+      form.modalidades.map((m, i) => (i === idx ? { ...m, ...patch } : m))
+    )
+  }
+
+  const moverModalidade = (idx, direcao) => {
+    const destino = idx + direcao
+    if (destino < 0 || destino >= form.modalidades.length) return
+    const copia = [...form.modalidades]
+    const [removida] = copia.splice(idx, 1)
+    copia.splice(destino, 0, removida)
+    set('modalidades', copia)
+  }
+
+  const removerModalidade = (idx) => {
+    set(
+      'modalidades',
+      form.modalidades.filter((_, i) => i !== idx)
+    )
+  }
+
+  const adicionarItemModalidade = (idxMod) => {
+    set(
+      'modalidades',
+      form.modalidades.map((m, i) => {
+        if (i !== idxMod) return m
+        const atuais = Array.isArray(m.itens) ? m.itens : []
+        if (atuais.length >= 4) return m
+        return { ...m, itens: [...atuais, ''] }
+      })
+    )
+  }
+
+  const atualizarItemModalidade = (idxMod, idxItem, valor) => {
+    set(
+      'modalidades',
+      form.modalidades.map((m, i) => {
+        if (i !== idxMod) return m
+        const itens = (Array.isArray(m.itens) ? m.itens : []).map((it, j) =>
+          j === idxItem ? valor : it
+        )
+        return { ...m, itens }
+      })
+    )
+  }
+
+  const removerItemModalidade = (idxMod, idxItem) => {
+    set(
+      'modalidades',
+      form.modalidades.map((m, i) => {
+        if (i !== idxMod) return m
+        return {
+          ...m,
+          itens: (Array.isArray(m.itens) ? m.itens : []).filter((_, j) => j !== idxItem)
+        }
+      })
+    )
+  }
+
+  const restaurarModalidadesPadrao = () => {
+    set(
+      'modalidades',
+      MODALIDADES_PADRAO.map((m) => ({ ...m, itens: [...m.itens] }))
+    )
+    toast('Modalidades padrão restauradas. Clique em salvar para aplicar.')
+  }
+
   const salvar = async (ev) => {
     ev.preventDefault()
     if (!form.nome_academia.trim()) {
       toast('Informe o nome da academia.', 'aviso')
       return
     }
+    const temTituloVazio = form.modalidades.some((m) => !String(m.titulo || '').trim())
+    if (temTituloVazio) {
+      toast('Preencha o título de todas as modalidades ou remova os cards vazios.', 'aviso')
+      return
+    }
+    const modalidadesLimpas = form.modalidades.map((m) => ({
+      titulo: String(m.titulo || '').trim(),
+      descricao: String(m.descricao || '').trim(),
+      icone: m.icone || 'halter',
+      itens: (Array.isArray(m.itens) ? m.itens : [])
+        .map((it) => String(it || '').trim())
+        .filter(Boolean)
+        .slice(0, 4)
+    }))
+
     setSalvando(true)
     try {
       await atualizarConfig({
@@ -233,7 +367,8 @@ export default function Configuracoes() {
         galeria_fotos: form.galeria_fotos.map((f) => ({
           url: String(f.url || '').trim(),
           legenda: String(f.legenda || '').trim()
-        }))
+        })),
+        modalidades: modalidadesLimpas
       })
       toast('Identidade & Site Institucional atualizados!')
     } catch (e) {
@@ -307,8 +442,11 @@ export default function Configuracoes() {
     }
   }
 
-  const rolarSecao = (id) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const selecionarAba = (aba, idSecao) => {
+    setAbaAtiva(aba)
+    window.requestAnimationFrame(() => {
+      document.getElementById(idSecao)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
   }
 
   return (
@@ -322,26 +460,40 @@ export default function Configuracoes() {
             Personalize o Site Institucional, identidade visual e a agenda de horários.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Seções de configurações">
           <button
             type="button"
-            onClick={() => rolarSecao('sec-identidade-site')}
-            className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-primary-500 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+            role="tab"
+            aria-selected={abaAtiva === 'identidade'}
+            onClick={() => selecionarAba('identidade', 'sec-identidade-site')}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
+              abaAtiva === 'identidade'
+                ? 'border-primary-600 bg-primary-600 text-white shadow'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:border-primary-500 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
+            }`}
           >
+            <Globe className="h-3.5 w-3.5" />
             Identidade & Site
           </button>
           <button
             type="button"
-            onClick={() => rolarSecao('sec-agenda-capacidade')}
-            className="rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-primary-500 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+            role="tab"
+            aria-selected={abaAtiva === 'agenda'}
+            onClick={() => selecionarAba('agenda', 'sec-agenda-capacidade')}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
+              abaAtiva === 'agenda'
+                ? 'border-primary-600 bg-primary-600 text-white shadow'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:border-primary-500 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
+            }`}
           >
+            <CalendarClock className="h-3.5 w-3.5" />
             Agenda & Capacidade
           </button>
           <a
             href="/"
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-primary-700"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 transition hover:border-primary-500 hover:text-primary-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
           >
             <Globe className="h-3.5 w-3.5" />
             Ver Site
@@ -349,7 +501,9 @@ export default function Configuracoes() {
         </div>
       </div>
 
-      {/* ---------- Pré-visualização em tempo real (Capa + Marca) ---------- */}
+      {abaAtiva === 'identidade' && (
+        <>
+          {/* ---------- Pré-visualização em tempo real (Capa + Marca) ---------- */}
       <Card className="overflow-hidden border-0">
         <div
           className="relative overflow-hidden px-6 py-7 text-white"
@@ -555,7 +709,7 @@ export default function Configuracoes() {
                     {enviandoLogo ? 'Enviando...' : 'Enviar arquivo'}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                       onChange={uploadLogo}
                       disabled={enviandoLogo}
                       className="hidden"
@@ -606,7 +760,7 @@ export default function Configuracoes() {
                     {enviandoHero ? 'Enviando...' : 'Enviar fundo'}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                       onChange={uploadHero}
                       disabled={enviandoHero}
                       className="hidden"
@@ -653,13 +807,19 @@ export default function Configuracoes() {
                 <input
                   type="file"
                   multiple
-                  accept="image/*"
+                  accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
                   onChange={uploadFotosGaleria}
                   disabled={enviandoGaleria}
                   className="hidden"
                 />
               </label>
             </div>
+
+            {erroUpload && (
+              <div className="rounded-xl border border-red-300 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+                {erroUpload}
+              </div>
+            )}
 
             {/* Adicionar foto por URL */}
             <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -742,6 +902,191 @@ export default function Configuracoes() {
             )}
           </div>
 
+          {/* Modalidades Ofertadas */}
+          <div className="space-y-4 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <Label className="mb-0 flex items-center gap-1.5">
+                  <Dumbbell className="h-3.5 w-3.5" /> Modalidades Ofertadas
+                </Label>
+                <p className="text-xs text-zinc-400">
+                  Cards exibidos na seção &quot;Nossas Modalidades&quot; e nos metadados SEO do site.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {form.modalidades.length === 0 && (
+                  <Button
+                    type="button"
+                    variante="secundario"
+                    onClick={restaurarModalidadesPadrao}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Restaurar padrão
+                  </Button>
+                )}
+                <Button type="button" onClick={adicionarModalidade}>
+                  <Plus className="h-4 w-4" /> Nova modalidade
+                </Button>
+              </div>
+            </div>
+
+            {form.modalidades.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-zinc-200 px-4 py-4 text-center text-xs text-zinc-400 dark:border-zinc-800">
+                Nenhuma modalidade cadastrada. O site exibirá o conjunto padrão até você
+                adicionar suas modalidades.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {form.modalidades.map((mod, idx) => {
+                  const IconeSelecionado = obterIconeModalidade(mod.icone)
+                  const itens = Array.isArray(mod.itens) ? mod.itens : []
+                  return (
+                    <div
+                      key={idx}
+                      className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4 dark:border-zinc-800 dark:bg-zinc-900/60"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className="flex h-9 w-9 items-center justify-center rounded-xl text-white shadow-sm"
+                            style={{ backgroundColor: form.cor_primaria }}
+                          >
+                            <IconeSelecionado className="h-4 w-4" />
+                          </span>
+                          <span className="text-sm font-bold text-zinc-800 dark:text-zinc-100">
+                            Modalidade {idx + 1}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moverModalidade(idx, -1)}
+                            className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-200 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                            title="Mover para cima"
+                          >
+                            <ArrowUp className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === form.modalidades.length - 1}
+                            onClick={() => moverModalidade(idx, 1)}
+                            className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-zinc-200 disabled:opacity-30 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                            title="Mover para baixo"
+                          >
+                            <ArrowDown className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removerModalidade(idx)}
+                            className="rounded-lg p-1.5 text-red-500 transition hover:bg-red-50 dark:hover:bg-red-950"
+                            title="Excluir modalidade"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
+                          <Label>Título *</Label>
+                          <Input
+                            value={mod.titulo}
+                            onChange={(e) =>
+                              atualizarModalidade(idx, { titulo: e.target.value })
+                            }
+                            placeholder="Ex.: Musculação e Hipertrofia"
+                          />
+                        </div>
+                        <div>
+                          <Label>Ícone</Label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ICONES_MODALIDADE.map(({ id, rotulo, icone: OpIcone }) => {
+                              const ativo = (mod.icone || 'halter') === id
+                              return (
+                                <button
+                                  key={id}
+                                  type="button"
+                                  onClick={() => atualizarModalidade(idx, { icone: id })}
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                                    ativo
+                                      ? 'border-primary-600 bg-primary-600 text-white shadow-sm'
+                                      : 'border-zinc-200 bg-white text-zinc-600 hover:border-primary-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300'
+                                  }`}
+                                >
+                                  <OpIcone className="h-3.5 w-3.5" />
+                                  {rotulo}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label>Descrição curta</Label>
+                        <textarea
+                          rows={2}
+                          value={mod.descricao}
+                          onChange={(e) =>
+                            atualizarModalidade(idx, { descricao: e.target.value })
+                          }
+                          placeholder="Resumo atrativo dos benefícios desta modalidade..."
+                          className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-sm text-zinc-900 outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                        />
+                      </div>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <Label className="mb-0">
+                            Diferenciais / itens com check ({itens.length}/4)
+                          </Label>
+                          {itens.length < 4 && (
+                            <button
+                              type="button"
+                              onClick={() => adicionarItemModalidade(idx)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-primary-600 hover:underline dark:text-primary-400"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Adicionar item
+                            </button>
+                          )}
+                        </div>
+                        {itens.length === 0 ? (
+                          <p className="text-xs text-zinc-400">
+                            Nenhum diferencial adicionado neste card.
+                          </p>
+                        ) : (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            {itens.map((item, j) => (
+                              <div key={j} className="flex items-center gap-1.5">
+                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                                <Input
+                                  value={item}
+                                  onChange={(e) =>
+                                    atualizarItemModalidade(idx, j, e.target.value)
+                                  }
+                                  placeholder={`Diferencial ${j + 1} (ex.: Anilhas olímpicas)`}
+                                  className="py-1.5 text-xs"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => removerItemModalidade(idx, j)}
+                                  className="rounded-lg p-1 text-zinc-400 transition hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950"
+                                  title="Remover item"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
           <div className="flex justify-end border-t border-zinc-200 pt-4 dark:border-zinc-800">
             <Button type="submit" carregando={salvando}>
               <Save className="h-4 w-4" />
@@ -750,8 +1095,11 @@ export default function Configuracoes() {
           </div>
         </form>
       </Card>
+        </>
+      )}
 
-      {/* ---------- Seção 2: Agenda do Site & Capacidade ---------- */}
+      {abaAtiva === 'agenda' && (
+      /* ---------- Seção 2: Agenda do Site & Capacidade ---------- */
       <Card id="sec-agenda-capacidade" className="space-y-5 p-5">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-extrabold text-zinc-900 dark:text-zinc-100">
@@ -981,6 +1329,7 @@ export default function Configuracoes() {
           </div>
         )}
       </Card>
+      )}
 
       {/* ---------- Dicas de publicação ---------- */}
       <Card className="border-dashed bg-zinc-50 p-5 dark:bg-zinc-900">

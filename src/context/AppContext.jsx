@@ -17,6 +17,30 @@ import { aplicarPaleta } from '../utils/colors'
 
 const AppContext = createContext(null)
 
+export const MODALIDADES_PADRAO = [
+  {
+    titulo: 'Musculação e Hipertrofia',
+    descricao:
+      'Equipamentos modernos e acompanhamento profissional para ganho de massa muscular, definição e força.',
+    icone: 'halter',
+    itens: ['Anilhas olímpicas', 'Máquinas articuladas', 'Treino personalizado']
+  },
+  {
+    titulo: 'Treinamento HIIT',
+    descricao:
+      'Queima de gordura rápida com treinos intervalados de alta intensidade. Resultados visíveis em poucas semanas.',
+    icone: 'fogo',
+    itens: ['Queima calórica acelerada', 'Treinos de 30 min', 'Metabolismo elevado']
+  },
+  {
+    titulo: 'Aulas Coletivas',
+    descricao:
+      'Jump, Spinning, Ginástica Localizada e muito mais. Energia coletiva que motiva e transforma.',
+    icone: 'grupo',
+    itens: ['Jump', 'Spinning', 'Localizada + Alongamento']
+  }
+]
+
 export const CONFIG_INICIAL = {
   id: 1,
   nome_academia: 'Academia Corpo e Ação',
@@ -29,7 +53,8 @@ export const CONFIG_INICIAL = {
   whatsapp: '(18) 98109-3334',
   endereco: 'R. Rui Barbosa, 603, Centro, Mirandópolis - SP, CEP 16800-000',
   horarios_funcionamento: 'Seg a Sex: 07h às 20h · Sábado e Domingo: Fechado',
-  galeria_fotos: []
+  galeria_fotos: [],
+  modalidades: []
 }
 
 function normalizarGaleria(valor) {
@@ -45,6 +70,26 @@ function normalizarGaleria(valor) {
     .filter(Boolean)
 }
 
+function normalizarModalidades(valor) {
+  if (!Array.isArray(valor)) return []
+  return valor
+    .map((item) => {
+      if (!item || typeof item !== 'object') return null
+      const titulo = String(item.titulo || '').trim()
+      if (!titulo) return null
+      const itens = Array.isArray(item.itens)
+        ? item.itens.map((i) => String(i || '').trim()).filter(Boolean).slice(0, 4)
+        : []
+      return {
+        titulo,
+        descricao: String(item.descricao || item.texto || '').trim(),
+        icone: String(item.icone || 'halter'),
+        itens
+      }
+    })
+    .filter(Boolean)
+}
+
 function normalizarConfig(raw) {
   const merged = { ...CONFIG_INICIAL, ...(raw || {}) }
   // Evita URL relativa legada "./logo.png" sem arquivo correspondente em public/
@@ -54,6 +99,7 @@ function normalizarConfig(raw) {
   merged.cor_primaria = merged.cor_primaria || CONFIG_INICIAL.cor_primaria
   merged.cor_secundaria = merged.cor_secundaria || CONFIG_INICIAL.cor_secundaria
   merged.galeria_fotos = normalizarGaleria(merged.galeria_fotos)
+  merged.modalidades = normalizarModalidades(merged.modalidades)
   return merged
 }
 
@@ -140,12 +186,17 @@ export function AppProvider({ children }) {
         id: 1,
         updated_at: new Date().toISOString()
       })
+
+      const { error } = await supabase
+        .from('configuracoes')
+        .upsert(nova, { onConflict: 'id' })
+      if (error) {
+        throw new Error(error.message || 'Erro ao salvar configurações no Supabase.')
+      }
+
       setConfig(nova)
       localStorage.setItem('config_academia', JSON.stringify(nova))
       aplicarVisual(nova)
-
-      const { error } = await supabase.from('configuracoes').upsert(nova)
-      if (error) throw error
       return nova
     },
     [config, aplicarVisual]

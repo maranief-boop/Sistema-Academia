@@ -10,7 +10,7 @@ import { Button, Input, Label, Card } from '../components/ui'
 export default function LoginPage({ auth }) {
   const { config } = useApp()
   const { toast } = useToast()
-  const { login, cadastrar, erro } = auth
+  const { login, cadastrar, erro: erroAuth, setErro: setErroAuth } = auth
 
   useEffect(() => {
     document.title = `Login · ${config.nome_academia}`
@@ -27,16 +27,30 @@ export default function LoginPage({ auth }) {
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [confirmar, setConfirmar] = useState('')
+  const [erro, setErro] = useState('')
   const [processando, setProcessando] = useState(false)
   const [mostrarSenha, setMostrarSenha] = useState(false)
 
   const enviar = async (ev) => {
     ev.preventDefault()
-    if (!email.trim()) return toast('Informe o email.', 'aviso')
-    if (!senha) return toast('Informe a senha.', 'aviso')
-    if (senha.length < 6) return toast('A senha deve ter no mínimo 6 caracteres.', 'aviso')
+    setErro('')
+    setErroAuth?.(null)
+
+    if (!email.trim()) {
+      setErro('Informe o e-mail.')
+      return toast('Informe o e-mail.', 'aviso')
+    }
+    if (!senha) {
+      setErro('Informe a senha.')
+      return toast('Informe a senha.', 'aviso')
+    }
+    if (senha.length < 6) {
+      setErro('A senha deve ter no mínimo 6 caracteres.')
+      return toast('A senha deve ter no mínimo 6 caracteres.', 'aviso')
+    }
 
     if (modo === 'cadastro' && senha !== confirmar) {
+      setErro('As senhas não conferem.')
       return toast('As senhas não conferem.', 'aviso')
     }
 
@@ -47,10 +61,12 @@ export default function LoginPage({ auth }) {
         toast('Bem-vindo(a) ao painel! 💪')
       } else {
         await cadastrar(email, senha)
-        toast('Conta criada! Verifique seu email para confirmar.')
+        toast('Conta criada! Verifique seu e-mail para confirmar.')
       }
     } catch (e) {
-      toast(e.message || 'Erro ao autenticar.', 'erro')
+      const mensagem = e?.message || 'E-mail ou senha inválidos.'
+      setErro(mensagem)
+      toast(mensagem, 'erro')
     } finally {
       setProcessando(false)
     }
@@ -139,9 +155,9 @@ export default function LoginPage({ auth }) {
               </div>
             )}
 
-            {erro && (
+            {(erro || erroAuth) && (
               <div className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-                {erro}
+                {erro || erroAuth}
               </div>
             )}
 
@@ -169,7 +185,8 @@ export default function LoginPage({ auth }) {
               type="button"
               onClick={() => {
                 setModo(modo === 'login' ? 'cadastro' : 'login')
-                setErro(null)
+                setErro('')
+                setErroAuth?.(null)
               }}
               className="text-sm font-medium text-primary-600 transition hover:text-primary-700 dark:text-primary-400"
             >

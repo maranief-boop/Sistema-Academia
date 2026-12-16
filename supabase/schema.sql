@@ -281,6 +281,7 @@ create table if not exists public.configuracoes (
   endereco               text,
   horarios_funcionamento text,
   galeria_fotos          jsonb not null default '[]'::jsonb,
+  modalidades            jsonb not null default '[]'::jsonb,
   updated_at             timestamptz not null default now()
 );
 
@@ -291,6 +292,7 @@ alter table public.configuracoes add column if not exists whatsapp text;
 alter table public.configuracoes add column if not exists endereco text;
 alter table public.configuracoes add column if not exists horarios_funcionamento text;
 alter table public.configuracoes add column if not exists galeria_fotos jsonb not null default '[]'::jsonb;
+alter table public.configuracoes add column if not exists modalidades jsonb not null default '[]'::jsonb;
 
 -- Seed inicial da configuração
 insert into public.configuracoes (
@@ -303,7 +305,8 @@ insert into public.configuracoes (
   whatsapp,
   endereco,
   horarios_funcionamento,
-  galeria_fotos
+  galeria_fotos,
+  modalidades
 )
 values (
   1,
@@ -315,6 +318,7 @@ values (
   '(18) 98109-3334',
   'R. Rui Barbosa, 603, Centro, Mirandópolis - SP, CEP 16800-000',
   'Seg a Sex: 07h às 20h · Sábado e Domingo: Fechado',
+  '[]'::jsonb,
   '[]'::jsonb
 )
 on conflict (id) do nothing;
