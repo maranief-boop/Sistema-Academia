@@ -18,7 +18,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
         .then((keys) =>
           Promise.all(
             keys
-              .filter((k) => k !== 'sistema-academia-v6')
+              .filter((k) => k !== 'sistema-academia-v7')
               .map((k) => caches.delete(k))
           )
         )
