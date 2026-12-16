@@ -115,9 +115,24 @@ function crc16Pix(payload: string): string {
   return crc.toString(16).toUpperCase().padStart(4, '0')
 }
 
-// Estilo "vidro fosco" escuro premium usado nos cards principais
-const VIDRO =
-  'rounded-3xl border border-white/10 bg-zinc-950/90 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-white/[0.07] backdrop-blur-2xl'
+// Estilo "vidro fosco" escuro premium com CSS inline explícito (cards e modais)
+const glassCardStyle: CSSProperties = {
+  backgroundColor: 'rgba(15, 15, 20, 0.82)',
+  backdropFilter: 'blur(16px)',
+  WebkitBackdropFilter: 'blur(16px)',
+  border: '1px solid rgba(255, 255, 255, 0.14)',
+  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.55)'
+}
+
+const glassModalStyle: CSSProperties = {
+  backgroundColor: 'rgba(12, 12, 16, 0.94)',
+  backdropFilter: 'blur(16px)',
+  WebkitBackdropFilter: 'blur(16px)',
+  border: '1px solid rgba(255, 255, 255, 0.14)',
+  boxShadow: '0 24px 64px rgba(0, 0, 0, 0.75)'
+}
+
+const VIDRO = 'rounded-3xl'
 
 // Cabeçalho padrão dos cards: ícone em pílula + título
 function CardHeader({
@@ -135,7 +150,7 @@ function CardHeader({
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary-500/15 text-primary-300 ring-1 ring-inset ring-primary-500/25">
           <Icone className="h-4 w-4" />
         </span>
-        <h2 className="text-[13px] font-bold uppercase tracking-wide text-white/90">
+        <h2 className="text-[13px] font-bold uppercase tracking-wide text-white">
           {titulo}
         </h2>
       </div>
@@ -170,7 +185,8 @@ function TileCard({
     <button
       type="button"
       onClick={onAbrir}
-      className="group flex flex-col gap-1.5 rounded-2xl border border-white/10 bg-zinc-950/80 p-3.5 text-left shadow-lg shadow-black/30 backdrop-blur-xl transition-all duration-300 hover:border-white/20 hover:bg-zinc-900/90 active:scale-[0.97]"
+      style={glassCardStyle}
+      className="group flex flex-col gap-1.5 rounded-2xl p-3.5 text-left transition-all duration-300 hover:brightness-110 active:scale-[0.97]"
     >
       <div className="flex items-center justify-between">
         <span
@@ -178,14 +194,14 @@ function TileCard({
         >
           <Icone className="h-4 w-4" />
         </span>
-        <Maximize2 className="h-3.5 w-3.5 text-white/35 transition-all duration-300 group-hover:text-white/70" />
+        <Maximize2 className="h-3.5 w-3.5 text-zinc-400 transition-all duration-300 group-hover:text-white" />
       </div>
-      <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-white/70">
+      <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-zinc-300">
         {titulo}
       </p>
       {valor && <p className="text-sm font-extrabold leading-tight text-white">{valor}</p>}
       {subtitulo && (
-        <p className="text-[10px] leading-snug text-white/55">{subtitulo}</p>
+        <p className="text-[10px] leading-snug text-zinc-300">{subtitulo}</p>
       )}
     </button>
   )
@@ -211,12 +227,13 @@ function ModalExpandido({
       onClick={onFechar}
     >
       <div
-        className={`flex max-h-[92vh] w-full ${largura} flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-zinc-950/95 shadow-[0_24px_64px_rgba(0,0,0,0.75)] ring-1 ring-inset ring-white/[0.06] backdrop-blur-2xl sm:rounded-3xl`}
+        style={glassModalStyle}
+        className={`flex max-h-[92vh] w-full ${largura} flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl`}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
       >
-        <div className="flex items-center justify-between px-6 py-4">
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-500/15 text-primary-300 ring-1 ring-inset ring-primary-500/25">
               <Icone className="h-4 w-4" />
@@ -225,34 +242,30 @@ function ModalExpandido({
           </div>
           <button
             onClick={onFechar}
-            className="rounded-full p-2 text-white/50 transition-all duration-300 hover:bg-white/10 hover:text-white active:scale-90"
+            className="rounded-full p-2 text-zinc-400 transition-all duration-300 hover:bg-white/10 hover:text-white active:scale-90"
             aria-label="Fechar"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="space-y-5 overflow-y-auto px-6 pb-6 pt-1">{children}</div>
+        <div className="space-y-5 overflow-y-auto px-6 pb-6 pt-4">{children}</div>
       </div>
     </div>
   )
 }
 
-// Fundo da academia + sobreposição escura em gradiente para leitura fluida
-function FundoAcademia() {
-  const { config } = useApp()
-  const bgUrl = config.hero_bg_url || fundoAcademia
+// Camada de overlay escuro fixo sobre a imagem de fundo do portal
+function OverlayAcademia() {
   return (
-    <>
-      <div
-        className="fixed inset-0 -scale-105 bg-cover bg-center bg-no-repeat blur-[6px] brightness-75"
-        style={{ backgroundImage: `url(${bgUrl})` }}
-        aria-hidden
-      />
-      <div
-        className="fixed inset-0 bg-gradient-to-b from-zinc-950/90 via-black/88 to-zinc-950/95"
-        aria-hidden
-      />
-    </>
+    <div
+      className="pointer-events-none fixed inset-0"
+      style={{
+        background:
+          'linear-gradient(180deg, rgba(9,9,11,0.84) 0%, rgba(9,9,11,0.78) 50%, rgba(9,9,11,0.90) 100%)',
+        zIndex: 0
+      }}
+      aria-hidden="true"
+    />
   )
 }
 
@@ -1354,29 +1367,33 @@ export default function PortalAluno() {
     })
   }
 
+  const heroBg = config.hero_bg_url || fundoAcademia
+  const corPrimaria = config.cor_primaria || '#16a34a'
+  const fundoWrapperStyle: CSSProperties = {
+    backgroundImage: `url(${heroBg})`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat',
+    backgroundAttachment: 'fixed',
+    minHeight: '100vh',
+    '--cor-primaria': corPrimaria
+  } as CSSProperties
+
   // ===================================================================
   // TELA DE LOGIN
   // ===================================================================
   if (!aluno) {
-    const bgLogin = config.hero_bg_url || fundoAcademia
-    const corPrimaria = config.cor_primaria || '#16a34a'
-
     return (
       <div
-        className="relative flex min-h-screen w-full items-center justify-center bg-cover bg-center bg-no-repeat p-4 text-white"
-        style={
-          {
-            backgroundImage: `url(${bgLogin})`,
-            '--cor-primaria': corPrimaria
-          } as CSSProperties
-        }
+        className="relative flex min-h-screen w-full items-center justify-center p-4 text-white"
+        style={fundoWrapperStyle}
       >
-        <div
-          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/85 via-black/75 to-black/85"
-          aria-hidden="true"
-        />
+        <OverlayAcademia />
 
-        <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/15 bg-zinc-950/80 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
+        <div
+          style={glassCardStyle}
+          className="relative z-10 w-full max-w-md rounded-2xl p-6 sm:p-8"
+        >
           {/* Marca / logo pulsante */}
           <div className="mb-6 text-center">
             <div className="mb-4">
@@ -1483,27 +1500,30 @@ export default function PortalAluno() {
   // TELA PRINCIPAL DO ALUNO
   // ===================================================================
   return (
-    <div className="relative min-h-screen bg-black/60 pb-10 text-white">
-      <FundoAcademia />
+    <div className="relative pb-10 text-white" style={fundoWrapperStyle}>
+      <OverlayAcademia />
 
       <div className="relative z-10">
         {/* ---------- Topo: boas-vindas + logo pulsante ---------- */}
-        <header className="mx-auto w-full max-w-md px-5 pt-6">
-          <div className="flex items-center justify-between">
+        <header className="mx-auto w-full max-w-md px-4 pt-5">
+          <div
+            style={glassCardStyle}
+            className="flex items-center justify-between rounded-2xl px-4 py-3"
+          >
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-zinc-900/80 text-sm font-extrabold ring-1 ring-white/25">
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-sm font-extrabold text-white ring-1 ring-white/25">
                 {iniciais(aluno.nome)}
               </span>
               <div>
-                <p className="text-xs text-white/75">Bem-vindo(a),</p>
-                <p className="text-base font-extrabold leading-tight">
+                <p className="text-xs text-zinc-300">Bem-vindo(a),</p>
+                <p className="text-base font-extrabold leading-tight text-white">
                   {aluno.nome.split(' ')[0]}
                 </p>
               </div>
             </div>
             <button
               onClick={sair}
-              className="rounded-xl border border-white/15 bg-zinc-950/75 p-2.5 transition hover:bg-zinc-900"
+              className="rounded-xl border border-white/15 bg-white/5 p-2.5 text-white transition hover:bg-white/15"
               title="Sair"
               aria-label="Sair"
             >
@@ -1511,14 +1531,14 @@ export default function PortalAluno() {
             </button>
           </div>
 
-          <div className="mt-7 text-center">
+          <div className="mt-6 text-center">
             <div className="mb-4">
               <LogoPulsante />
             </div>
-            <h1 className="text-2xl font-extrabold tracking-tight drop-shadow-md">
+            <h1 className="text-2xl font-extrabold tracking-tight text-white drop-shadow-md">
               {config.nome_academia}
             </h1>
-            <p className="mt-1 text-sm font-medium text-white/75">{SLOGAN}</p>
+            <p className="mt-1 text-sm font-medium text-zinc-300">{SLOGAN}</p>
           </div>
         </header>
 
@@ -1608,7 +1628,7 @@ export default function PortalAluno() {
           </div>
 
           {/* ---------- Cronômetro de Treino ---------- */}
-          <section className={`${VIDRO} p-6 text-center`}>
+          <section style={glassCardStyle} className={`${VIDRO} p-6 text-center`}>
             <CardHeader icon={Timer} titulo="Cronômetro de Treino" />
             <div className="mx-auto inline-flex rounded-3xl border border-white/10 bg-white/[0.04] px-8 py-4 shadow-inner ring-1 ring-inset ring-white/5">
               <p
@@ -1619,7 +1639,7 @@ export default function PortalAluno() {
                 {formatarTempo(tempoDecorrido)}
               </p>
             </div>
-            <p className="mt-3 text-xs font-medium text-white/50">
+            <p className="mt-3 text-xs font-medium text-zinc-300">
               {cronometroAtivo
                 ? 'Treinando... keep it up! 🔥'
                 : tempoDecorrido > 0
@@ -1661,7 +1681,7 @@ export default function PortalAluno() {
           </section>
 
           {/* ---------- Ficha de Treino ---------- */}
-          <section className={`${VIDRO} p-6`}>
+          <section style={glassCardStyle} className={`${VIDRO} p-6`}>
             <CardHeader icon={Dumbbell} titulo="Minha Ficha de Treino" />
 
             {carregandoTreinos ? (
@@ -1671,13 +1691,13 @@ export default function PortalAluno() {
             ) : treinos.length === 0 ? (
               // Tratamento: aluno sem ficha cadastrada
               <div className="py-8 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white/40">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-zinc-300">
                   <Dumbbell className="h-6 w-6" />
                 </div>
-                <p className="mt-3 font-semibold text-white/90">
+                <p className="mt-3 font-semibold text-white">
                   Nenhuma ficha cadastrada ainda
                 </p>
-                <p className="mx-auto mt-1 max-w-xs text-xs text-white/50">
+                <p className="mx-auto mt-1 max-w-xs text-xs text-zinc-300">
                   Seu treinador ainda não liberou seus treinos. Fale com a
                   recepção! 😉
                 </p>
@@ -1803,17 +1823,18 @@ export default function PortalAluno() {
                 )}
 
                 {/* -------- Ficha da semana toda -------- */}
-                <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-white/65">
+                <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-zinc-300">
                   Ficha da semana toda
                 </p>
 
                 {treinos.map((treino) => (
                   <div
                     key={treino.id}
-                    className={`overflow-hidden rounded-2xl border bg-gradient-to-b from-zinc-900/90 to-zinc-950/90 backdrop-blur-lg transition-all duration-300 hover:border-white/20 ${
+                    style={glassCardStyle}
+                    className={`overflow-hidden rounded-2xl transition-all duration-300 ${
                       treinoHoje?.id === treino.id
-                        ? 'border-primary-500/40 ring-1 ring-inset ring-primary-500/30'
-                        : 'border-white/10'
+                        ? 'ring-1 ring-inset ring-primary-400/50'
+                        : ''
                     }`}
                   >
                     <div className="flex items-center justify-between px-4 py-3">
@@ -1832,7 +1853,7 @@ export default function PortalAluno() {
                             Treino {treino.dia_semana}
                           </p>
                           {treino.dias_semana && (
-                            <p className="text-[11px] text-white/65">
+                            <p className="text-[11px] text-zinc-300">
                               {treino.dias_semana}
                             </p>
                           )}
@@ -1854,7 +1875,7 @@ export default function PortalAluno() {
                             <p className="truncate font-semibold text-white">
                               {ex.nome}
                             </p>
-                            <p className="text-xs text-white/50">
+                            <p className="text-xs text-zinc-300">
                               {ex.series} séries · {ex.repeticoes} reps
                               {ex.carga ? ` · ${ex.carga}` : ''}
                               {ex.descanso != null || treino.descanso_padrao
@@ -1889,7 +1910,7 @@ export default function PortalAluno() {
 
                 {/* -------- Macrociclo (12 semanas) -------- */}
                 {macrociclo.length > 0 && (
-                  <div className="overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.11] to-white/[0.06] backdrop-blur-lg">
+                  <div style={glassCardStyle} className="overflow-hidden rounded-2xl">
                     <button
                       onClick={() => setVerMacrociclo((v) => !v)}
                       className="flex w-full items-center justify-between px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03]"
@@ -2925,11 +2946,12 @@ export default function PortalAluno() {
         {/* ---------- Modal de Feedback (Concluir Treino) ---------- */}
         {modalFeedback && (
           <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-4"
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-0 backdrop-blur-md sm:items-center sm:p-4"
             onClick={() => setModalFeedback(false)}
           >
             <div
-              className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/[0.08] bg-[#161616] shadow-[0_24px_64px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-white/[0.06] backdrop-blur-2xl sm:rounded-3xl"
+              style={glassModalStyle}
+              className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
@@ -3062,7 +3084,7 @@ export default function PortalAluno() {
 
         {/* ---------- Rodapé dinâmico ---------- */}
         <footer className="mx-auto w-full max-w-md px-4 pb-8 pt-6 text-center">
-          <p className="text-xs font-medium text-white/60">
+          <p className="text-xs font-medium text-zinc-300">
             © {new Date().getFullYear()} {config.nome_academia} · Portal do Aluno
           </p>
         </footer>
@@ -3201,19 +3223,20 @@ function ModalExecucao({
       onClick={onFechar}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/[0.08] bg-[#161616] shadow-[0_24px_64px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-white/[0.06] backdrop-blur-2xl sm:rounded-3xl"
+        style={glassModalStyle}
+        className="flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
       >
-        <div className="flex items-center justify-between px-6 py-4">
+        <div className="flex items-center justify-between border-b border-white/10 px-6 py-4">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-500/15 text-primary-300 ring-1 ring-inset ring-primary-500/25">
               <Dumbbell className="h-4 w-4" />
             </span>
             <div>
               <h2 className="text-base font-bold text-white">{exercicio.nome}</h2>
-              <p className="text-xs text-white/50">
+              <p className="text-xs text-zinc-300">
                 {totalSeries} séries · {exercicio.repeticoes} reps
                 {exercicio.carga ? ` · ${exercicio.carga}` : ''}
                 {descansoDefinido > 0 ? ` · descanso ${descansoDefinido}s` : ''}
